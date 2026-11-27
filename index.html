@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>Chat HUD · Second Life</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+
+<main class="hud">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div>
+        <h1>Chat HUD</h1>
+        <p>Second Life</p>
+      </div>
+    </div>
+    <label class="language-control">
+      <span data-text="readIn">Ler em</span>
+      <select id="language">
+        <option value="pt">Português</option>
+        <option value="en">English</option>
+        <option value="es">Español</option>
+      </select>
+    </label>
+  </header>
+
+  <section id="welcome" class="welcome" aria-labelledby="welcome-title">
+    <div class="welcome-content">
+      <h2 id="welcome-title" data-text="createTitle">Crie uma sala</h2>
+      <p id="welcome-description" data-text="createDescription">Envie o convite aos seus amigos. Cada pessoa lê no idioma que escolher.</p>
+      <form id="join-form">
+        <label for="nickname" data-text="nickname">Seu nome na sala</label>
+        <input id="nickname" name="nickname" type="text" maxlength="32" required autocomplete="nickname" placeholder="Nome do avatar" data-placeholder="namePlaceholder">
+        <div id="paste-invite" class="paste-invite" hidden>
+          <label for="pasted-invite" data-text="inviteLabel">Link do convite</label>
+          <input id="pasted-invite" type="text" maxlength="512" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…">
+        </div>
+        <button class="primary" id="join-button" type="submit" data-text="createRoom" disabled>Criar sala</button>
+      </form>
+      <p id="join-status" class="notice" role="status"></p>
+      <button id="reset-invite" class="text-button" type="button" data-text="newRoom" hidden>Criar uma nova sala</button>
+      <button id="have-invite" class="text-button" type="button" data-text="haveInvite" hidden>Tenho um convite</button>
+      <noscript>Ative o JavaScript para usar a HUD. Enable JavaScript to use the HUD.</noscript>
+    </div>
+  </section>
+
+  <section id="chat" class="chat" aria-labelledby="room-title" hidden>
+    <div class="room-bar">
+      <div>
+        <h2 id="room-title" data-text="room">Sala de conversa</h2>
+        <p id="presence" role="status" class="presence"></p>
+      </div>
+      <div class="room-actions">
+        <button type="button" id="invite" data-text="share">Convidar</button>
+        <button type="button" class="text-button" id="leave" data-text="leave">Sair</button>
+      </div>
+    </div>
+
+    <div id="invite-panel" class="invite-panel" hidden>
+      <label for="invite-link" data-text="inviteHelp">Envie este link aos seus amigos.</label>
+      <div>
+        <input id="invite-link" type="text" readonly>
+        <button id="copy" type="button" data-text="copy">Copiar</button>
+      </div>
+      <p id="copy-status" class="notice" role="status"></p>
+    </div>
+
+    <div id="conversation" class="conversation" role="log" aria-labelledby="room-title" tabindex="0">
+      <p class="empty" id="empty" data-text="empty">As mensagens da conversa aparecem aqui.</p>
+    </div>
+
+    <form id="compose" class="compose">
+      <div class="composer-options">
+        <label for="writing-language" data-text="writeIn">Escrever em</label>
+        <select id="writing-language">
+          <option value="pt">Português</option>
+          <option value="en">English</option>
+          <option value="es">Español</option>
+        </select>
+      </div>
+      <div class="composer-row">
+        <input id="message" name="message" maxlength="500" type="text" autocomplete="off" required placeholder="Digite sua mensagem" data-placeholder="messagePlaceholder" data-label="messagePlaceholder" aria-label="Digite sua mensagem">
+        <button id="send" class="primary" type="submit" data-text="send" disabled>Enviar</button>
+      </div>
+      <p id="send-status" class="notice" role="status"></p>
+    </form>
+  </section>
+</main>

@@ -1,0 +1,9 @@
+{
+  "name": "chat-hud-pages-build",
+  "private": true,
+  "dependencies": {
+    "@browsermt/bergamot-translator": "0.4.9",
+    "@trystero-p2p/nostr": "0.27.0",
+    "esbuild": "0.28.1"
+  }
+}

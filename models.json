@@ -1,0 +1,58 @@
+{
+  "enpt": {
+    "lex": {
+      "name": "./vendor/models/enpt-lex.bin",
+      "expectedSha256Hash": "dd0e64865277f0a1cf15a26a5b50e9e0570235afd8dab7c5e0249ad7057531d6"
+    },
+    "vocab": {
+      "name": "./vendor/models/enpt-vocab.spm",
+      "expectedSha256Hash": "2326a27577b5ffa0b822c55fe850986961728097521de35fcc186f7d6dce72d4"
+    },
+    "model": {
+      "name": "./vendor/models/enpt-model.bin",
+      "expectedSha256Hash": "8fb05a27509bea3f67d2f59506485584d5cdbdcafa82b251576c27e91bd7011e"
+    }
+  },
+  "pten": {
+    "vocab": {
+      "name": "./vendor/models/pten-vocab.spm",
+      "expectedSha256Hash": "2326a27577b5ffa0b822c55fe850986961728097521de35fcc186f7d6dce72d4"
+    },
+    "lex": {
+      "name": "./vendor/models/pten-lex.bin",
+      "expectedSha256Hash": "702d9b09fbc020168998bb81afc927e74262f5a1455e9b443608a5d8efa4b52d"
+    },
+    "model": {
+      "name": "./vendor/models/pten-model.bin",
+      "expectedSha256Hash": "b4a1fd101f59ca258bfb051a3a4e5762497b9f91d7e74f28b7a2d68dc075f8fa"
+    }
+  },
+  "enes": {
+    "model": {
+      "name": "./vendor/models/enes-model.bin",
+      "expectedSha256Hash": "fa7460037a3163e03fe1d23602f964bff2331da6ee813637e092ddf37156ef53"
+    },
+    "lex": {
+      "name": "./vendor/models/enes-lex.bin",
+      "expectedSha256Hash": "3a113d713dec3cf1d12bba5b138ae616e28bba4bbc7fe7fd39ba145e26b86d7f"
+    },
+    "vocab": {
+      "name": "./vendor/models/enes-vocab.spm",
+      "expectedSha256Hash": "909b1eea1face0d7f90a474fe29a8c0fef8d104b6e41e65616f864c964ba8845"
+    }
+  },
+  "esen": {
+    "lex": {
+      "name": "./vendor/models/esen-lex.bin",
+      "expectedSha256Hash": "f11a2c23ef85ab1fee1c412b908d69bc20d66fd59faa8f7da5a5f0347eddf969"
+    },
+    "vocab": {
+      "name": "./vendor/models/esen-vocab.spm",
+      "expectedSha256Hash": "909b1eea1face0d7f90a474fe29a8c0fef8d104b6e41e65616f864c964ba8845"
+    },
+    "model": {
+      "name": "./vendor/models/esen-model.bin",
+      "expectedSha256Hash": "4b6b7f451094aaa447d012658af158ffc708fc8842dde2f871a58404f5457fe0"
+    }
+  }
+}

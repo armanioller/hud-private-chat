@@ -1,0 +1,121 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #121614;
+  color: #f3f5ee;
+  --surface: #1b211d;
+  --field: #121814;
+  --line: #39433b;
+  --muted: #b5c1b6;
+  --accent: #cef477;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-width: 0; }
+h1, h2, p { margin: 0; }
+button, input, select { font: inherit; }
+button, input, select {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: inherit;
+}
+input { min-width: 0; width: 100%; padding: 8px 11px; background: var(--field); }
+input::placeholder { color: #9dab9e; }
+select { padding: 5px; background: var(--field); }
+button { padding: 7px 12px; background: #29342b; cursor: pointer; }
+button:hover:not(:disabled) { filter: brightness(1.15); }
+button:disabled { opacity: .56; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.primary { background: var(--accent); border-color: transparent; color: #202a10; font-weight: 750; }
+.text-button { border-color: transparent; background: transparent; color: var(--muted); }
+
+.hud {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 680px);
+  height: 100vh;
+  height: 100dvh;
+  min-height: 330px;
+  margin-inline: auto;
+  background: var(--surface);
+  border-inline: 1px solid var(--line);
+}
+.topbar, .room-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-icon {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 10px;
+  background: var(--accent);
+}
+.brand-icon i { width: 3px; height: 9px; border-radius: 3px; background: #273517; }
+.brand-icon i:nth-child(2) { height: 16px; }
+.brand h1 { font-size: 1.1rem; letter-spacing: -.02em; }
+.brand p, .language-control, .presence, .composer-options, .invite-panel label { font-size: .875rem; color: var(--muted); }
+.language-control { display: flex; align-items: center; gap: 6px; }
+
+.welcome { flex: 1; display: grid; align-items: center; overflow: auto; padding: 20px 18px; }
+.welcome-content { width: min(100%, 330px); margin: auto; }
+.welcome h2 { font-size: clamp(1.55rem, 5.5vw, 2.15rem); letter-spacing: -.035em; }
+.welcome h2 + p { color: var(--muted); line-height: 1.45; margin-top: 6px; }
+#join-form { display: grid; gap: 8px; margin-top: 20px; }
+#join-form label { font-size: .875rem; }
+.paste-invite { display: grid; gap: 6px; }
+.notice { color: #f6d398; font-size: .875rem; overflow-wrap: anywhere; }
+.notice:not(:empty) { margin-top: 6px; }
+
+.chat { min-height: 0; flex: 1; display: flex; flex-direction: column; }
+.room-bar h2 { font-size: 1rem; }
+.room-actions { display: flex; gap: 4px; }
+.presence { padding-top: 3px; }
+.invite-panel { background: #242e25; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.invite-panel > div { display: flex; gap: 6px; margin-top: 6px; }
+.conversation {
+  flex: 1;
+  min-height: 55px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.empty { margin: auto; text-align: center; color: var(--muted); }
+.message {
+  max-width: min(92%, 46ch);
+  align-self: flex-start;
+  padding: 7px 10px;
+  background: #28322b;
+  border-radius: 4px 11px 11px;
+  overflow-wrap: anywhere;
+}
+.message.own { align-self: flex-end; background: #34452a; border-radius: 11px 4px 11px 11px; }
+.message-meta { font-size: .875rem; color: #d3edb8; font-weight: 650; }
+.message-body { margin-top: 3px; white-space: pre-wrap; }
+.translation-note { display: block; padding-top: 4px; color: var(--muted); font-size: .875rem; }
+.translation-button { min-height: 30px; margin-top: 3px; padding: 3px 0; background: transparent; border: 0; color: #daf69e; font-size: .875rem; text-decoration: underline; }
+.compose { border-top: 1px solid var(--line); padding: 8px 16px 12px; }
+.composer-options { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.composer-options select { min-height: 30px; }
+.composer-row { display: flex; gap: 6px; }
+
+@media (max-width: 380px) {
+  .topbar, .room-bar, .conversation, .invite-panel, .compose { padding-inline: 9px; }
+  .brand { gap: 6px; }
+  .brand-icon { width: 26px; height: 26px; }
+  .room-actions button { padding-inline: 7px; }
+}
