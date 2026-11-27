@@ -1,30 +1,32 @@
 # Chat HUD para Second Life
 
-Crie uma sala e mande o link por IM aos seus amigos. Na HUD, eles podem colar o link em **Tenho um convite**. Também dá para abrir o link no navegador.
+A mesma página abre a conversa de quem veste a HUD. O script identifica o nome de usuário do avatar. O acesso é liberado quando esse nome consta na lista do administrador. Cada participante escolhe português, inglês ou espanhol para ler. O chat envia mensagens por WebRTC, e o Bergamot traduz no navegador embutido.
 
-Cada pessoa escolhe **Ler em** e pode mudar o idioma a qualquer momento. A HUD traduz as mensagens no próprio computador e permite alternar entre tradução e original. A primeira versão oferece português, inglês e espanhol. **Escrever em** indica o idioma do texto que a pessoa está digitando.
+## Administração
 
-## Publicar no GitHub Pages
+A página `/admin/` funciona no navegador comum. Entre com o e-mail de administrador. No primeiro acesso, use **Definir ou trocar minha senha** para receber o link e escolher uma senha privada.
 
-O repositório inclui o workflow **Publicar HUD**, que monta a página estática, valida os modelos e publica no GitHub Pages. Para publicar uma cópia, abra **Settings → Pages**, selecione **GitHub Actions** em **Source** e execute o workflow na aba **Actions**.
+- **Avatares autorizados** aceita o nome de usuário do Second Life, como `armani.oller`, ou o formato de nome antigo `Armani Oller`. Use o nome de usuário que aparece no perfil.
+- **Aparência do chat** controla o título, tema claro ou escuro, cor de destaque e tamanho das mensagens. A prévia muda antes de salvar.
+- **Remover** revoga o acesso e troca a chave de conexão para que os avatares autorizados se reconectem à mesma conversa.
 
-Se você tem uma cópia local com `vendor/` completo, pode publicar também pela branch `main`, pasta `/ (root)`. Inclua `.nojekyll` e deixe a pasta de testes `.work/` fora do repositório.
+## Configuração inicial do Firebase
 
-## Colocar no Second Life
+No plano Spark, habilite o Realtime Database e os provedores **E-mail/senha** e **Anônimo**. Registre um app Web e copie `apiKey`, `projectId` e `databaseURL` para `firebase-config.js`.
 
-1. Crie um prim fino e anexe-o à HUD. Para acompanhar a proporção da página, use uma face próxima de 8:9.
-2. Crie um script LSL na aba **Conteúdo** do prim e cole o conteúdo de `hud.lsl`. O script já vem com a URL deste projeto. Se você publicar uma cópia em outro endereço, atualize `SITE_URL`. Se a página aparecer na face errada, ajuste `MEDIA_FACE`.
-3. Salve o script com a mídia ativada no viewer. Clique na HUD, preencha o nome e selecione **Criar sala**. Use **Convidar** para pegar o link.
+Use as regras em `database.rules.json`. Em um banco compartilhado, o nó `privateChatHud` precisa estar sob regras que não concedam leitura ou escrita geral nos caminhos superiores. No console do Firebase, registre o UID do administrador em `privateChatHud/admins/<UID>` e o UID da conta de serviço em `privateChatHud/hudIssuers/<UID>`, ambos com valor booleano `true`. O painel cria a configuração da conversa no primeiro login do administrador.
 
-## O que a sala usa
+## Instalação e distribuição da HUD
 
-- Trystero com relays públicos Nostr para encontrar os participantes. O texto da conversa segue ao vivo pelo WebRTC. A sala entrega mensagens aos participantes conectados e mantém o histórico recente durante a sessão da página.
-- Bergamot em WebAssembly e quatro modelos da Mozilla, servidos pelo próprio GitHub Pages e baixados quando necessários. Entre português e espanhol, o motor usa o inglês como idioma intermediário. Se uma tradução falhar, a mensagem original continua disponível.
-- A página publicada inclui os pacotes JavaScript e WebAssembly em `vendor/`. O workflow prepara esses arquivos durante a publicação.
+1. Crie um prim fino e anexe-o à HUD. A resolução padrão da face de mídia é 640 × 720.
+2. Em uma cópia privada de `hud.lsl`, preencha `DATABASE_URL`, `API_KEY`, `HUD_EMAIL` e `HUD_PASSWORD`. Use uma conta de serviço distinta da conta de administração. Cole a cópia privada em um script dentro do prim. Ajuste `MEDIA_FACE` se a página aparecer na face errada.
+3. Distribua a HUD inteira e o script com a opção de modificação desmarcada para o próximo proprietário. O script consulta o nome do dono no Second Life, recebe a autorização e abre a página automaticamente. Mantenha a cópia com credenciais fora do repositório público.
 
-Compartilhe o convite somente com quem deve entrar. O link contém a credencial da sala. Redes que bloqueiam a ligação direta entre participantes podem precisar de um relay TURN. Esta versão usa as conexões diretas oferecidas pelo WebRTC.
+O site usa o identificador do viewer e uma credencial gerada pelo script. Quem abre a URL diretamente pelo navegador comum vê uma instrução para vestir a HUD. A conversa é ao vivo, e cada página mantém apenas as mensagens recentes da própria sessão.
 
-### Bibliotecas
+## Publicação
+
+O workflow **Publicar HUD** monta a página e seus arquivos estáticos para o GitHub Pages. Para publicar uma cópia, selecione **GitHub Actions** em **Settings → Pages → Source** e execute o workflow na aba **Actions**.
 
 - [Trystero 0.27.0](https://github.com/dmotz/trystero), estratégia Nostr, licença MIT.
 - [Bergamot Translator 0.4.9](https://www.npmjs.com/package/@browsermt/bergamot-translator/v/0.4.9) e [modelos do Firefox Translations](https://github.com/mozilla/translations), licença MPL 2.0.

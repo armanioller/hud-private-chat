@@ -1,0 +1,102 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "privateChatHud": {
+      "admins": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid"
+        }
+      },
+      "hudIssuers": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid"
+        }
+      },
+      "members": {
+        ".read": "auth != null && root.child('privateChatHud').child('admins').child(auth.uid).val() === true",
+        ".write": "auth != null && root.child('privateChatHud').child('admins').child(auth.uid).val() === true",
+        "$name": {
+          ".validate": "$name.matches(/^[a-z0-9_~-]{1,63}$/) && newData.hasChildren(['label'])",
+          "label": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 63"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "grants": {
+        "$code": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && data.child('claimedBy').val() === auth.uid && data.child('issuedAt').val() >= (now / 1000) - 180",
+          ".write": "auth != null && root.child('privateChatHud').child('hudIssuers').child(auth.uid).val() === true && !data.exists() && newData.exists() && !newData.child('claimedBy').exists() && newData.child('memberKey').isString() && root.child('privateChatHud').child('members').child(newData.child('memberKey').val()).exists()",
+          ".validate": "$code.matches(/^[a-f0-9-]{36}$/) && newData.hasChildren(['memberKey', 'avatar', 'issuedAt'])",
+          "memberKey": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_~-]{1,63}$/)"
+          },
+          "avatar": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9-]{36}$/)"
+          },
+          "issuedAt": {
+            ".validate": "newData.isNumber() && newData.val() >= (now / 1000) - 180 && newData.val() <= (now / 1000) + 15"
+          },
+          "claimedBy": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && newData.val() === auth.uid && (!data.exists() || data.val() === auth.uid) && root.child('privateChatHud').child('grants').child($code).child('issuedAt').val() >= (now / 1000) - 180 && root.child('privateChatHud').child('members').child(root.child('privateChatHud').child('grants').child($code).child('memberKey').val()).exists()",
+            ".validate": "newData.isString()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "sessions": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'anonymous' && (!newData.exists() || (newData.child('grant').isString() && newData.child('memberKey').isString() && root.child('privateChatHud').child('grants').child(newData.child('grant').val()).child('claimedBy').val() === $uid && root.child('privateChatHud').child('grants').child(newData.child('grant').val()).child('issuedAt').val() >= (now / 1000) - 180 && newData.child('issuedAt').val() === root.child('privateChatHud').child('grants').child(newData.child('grant').val()).child('issuedAt').val() && newData.child('memberKey').val() === root.child('privateChatHud').child('grants').child(newData.child('grant').val()).child('memberKey').val() && root.child('privateChatHud').child('members').child(newData.child('memberKey').val()).exists()))",
+          ".validate": "newData.hasChildren(['grant', 'memberKey', 'issuedAt'])",
+          "grant": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9-]{36}$/)"
+          },
+          "memberKey": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_~-]{1,63}$/)"
+          },
+          "issuedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "room": {
+        ".read": "auth != null && (root.child('privateChatHud').child('admins').child(auth.uid).val() === true || (root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && root.child('privateChatHud').child('members').child(root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val()).exists()))",
+        ".write": "auth != null && root.child('privateChatHud').child('admins').child(auth.uid).val() === true && newData.exists()",
+        ".validate": "newData.hasChildren(['key', 'theme'])",
+        "key": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)"
+        },
+        "theme": {
+          ".validate": "newData.hasChildren(['title', 'mode', 'accent', 'textSize'])",
+          "title": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 48"
+          },
+          "mode": {
+            ".validate": "newData.val() === 'dark' || newData.val() === 'light'"
+          },
+          "accent": {
+            ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+          },
+          "textSize": {
+            ".validate": "newData.isNumber() && newData.val() >= 14 && newData.val() <= 22"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+.admin { max-width: 940px; margin: 0 auto; padding: 28px 16px; }
+.admin-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.admin-header p { color: var(--muted); font-size: .875rem; }
+.admin-header h1 { letter-spacing: -.03em; font-size: clamp(1.65rem, 6vw, 2.2rem); }
+.admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+.card h2 { font-size: 1.145rem; margin-bottom: 16px; }
+.card label { font-size: .875rem; }
+.login, .card form { display: grid; gap: 8px; }
+.login { max-width: 390px; }
+.login button, #theme-form button { justify-self: start; }
+.form-row, .customization { display: flex; flex-wrap: wrap; gap: 8px; }
+.form-row input { flex: 1 1 130px; }
+.customization { margin-top: 7px; }
+.customization label { display: grid; gap: 5px; flex: 1 1 60px; }
+.customization input, .customization select { width: 100%; }
+#members { margin: 12px 0 0; padding: 0; list-style: none; }
+#members li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.preview { display: grid; justify-items: start; gap: 12px; margin: 6px 0; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); overflow-wrap: anywhere; }
+.preview-button { color: var(--on-accent); background: var(--accent); padding: 5px 10px; border-radius: 6px; font-size: .875rem; font-weight: 700; }
+@media (max-width: 680px) { .admin-grid { grid-template-columns: minmax(0, 1fr); } }

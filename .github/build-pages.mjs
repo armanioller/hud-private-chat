@@ -19,10 +19,11 @@ const modelCdn = 'https://firefox-settings-attachments.cdn.mozilla.net/';
 await mkdir(join(vendor, 'models'), { recursive: true });
 await mkdir(join(vendor, 'bergamot', 'worker'), { recursive: true });
 
-const siteFiles = ['.nojekyll', 'index.html', 'style.css', 'app.js', 'copy.js', 'translation.js', 'models.json', 'hud.lsl'];
+const siteFiles = ['.nojekyll', 'index.html', 'style.css', 'app.js', 'copy.js', 'translation.js', 'models.json', 'hud.lsl', 'access.js', 'theme.js', 'firebase-config.js'];
 const notices = ['vendor/bergamot/LICENSE.txt', 'vendor/bergamot/worker/README.md', 'vendor/models/README.md'];
 await Promise.all([
   ...[...siteFiles, ...notices].map((file) => cp(join(root, file), join(dist, file))),
+  cp(join(root, 'admin'), join(dist, 'admin'), { recursive: true }),
   cp(join(bergamot, 'translator.js'), join(vendor, 'bergamot', 'translator.js')),
   cp(join(bergamot, 'worker'), join(vendor, 'bergamot', 'worker'), { recursive: true }),
   cp(join(packages, '@trystero-p2p', 'nostr', 'LICENSE'), join(vendor, 'TRYSTERO-LICENSE.txt')),
@@ -34,6 +35,15 @@ await Promise.all([
     format: 'esm',
     target: 'es2022',
     outfile: join(vendor, 'rtc.js'),
+  }),
+  build({
+    entryPoints: [join(root, 'firebase-entry.mjs')],
+    nodePaths: [packages],
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    target: 'es2022',
+    outfile: join(vendor, 'firebase.js'),
   }),
 ]);
 

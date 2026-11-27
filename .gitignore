@@ -1,3 +1,5 @@
 /.work/
 /.github/node_modules/
 /dist/
+/hud.private.lsl
+/*-debug.log

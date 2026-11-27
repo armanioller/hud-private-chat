@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Administração · Chat HUD</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="./admin.css">
+<script type="module" src="./admin.js"></script>
+
+<main class="admin">
+  <header class="admin-header">
+    <div>
+      <p>Chat HUD</p>
+      <h1>Administração</h1>
+    </div>
+    <button id="logout" type="button" hidden>Sair</button>
+  </header>
+  <form id="login" class="card login">
+    <label for="email">E-mail de administrador</label>
+    <input id="email" type="email" autocomplete="username" required>
+    <label for="password">Senha</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button id="submit-login" class="primary" type="submit" disabled>Entrar</button>
+    <button id="reset-password" class="text-button" type="button" disabled>Definir ou trocar minha senha</button>
+  </form>
+  <p id="admin-status" class="notice" role="status"></p>
+
+  <div id="panel" class="admin-grid" hidden>
+    <section class="card">
+      <h2>Avatares autorizados</h2>
+      <form id="member-form">
+        <label for="member">Nome de usuário do Second Life</label>
+        <div class="form-row">
+          <input id="member" autocomplete="off" required maxlength="63" placeholder="Ex. armani.oller">
+          <button class="primary" type="submit">Adicionar</button>
+        </div>
+      </form>
+      <ul id="members"></ul>
+      <p id="member-status" class="notice" role="status"></p>
+    </section>
+
+    <section class="card">
+      <h2>Aparência do chat</h2>
+      <form id="theme-form">
+        <label for="title">Título</label>
+        <input id="title" maxlength="48" required value="Chat HUD">
+        <div class="customization">
+          <label for="mode">Tema
+            <select id="mode"><option value="dark">Escuro</option><option value="light">Claro</option></select>
+          </label>
+          <label for="accent">Cor de destaque
+            <input id="accent" type="color" value="#cef477">
+          </label>
+          <label for="text-size">Texto
+            <input id="text-size" type="number" step="1" min="14" max="22" value="16">
+          </label>
+        </div>
+        <div id="preview" class="preview" aria-label="Prévia do chat">
+          <strong data-room-title>Chat HUD</strong>
+          <article class="message">
+            <p class="message-meta">Armani Oller</p>
+            <p class="message-body">A gente se vê no Second Life?</p>
+          </article>
+          <span class="preview-button">Enviar</span>
+        </div>
+        <button class="primary" type="submit">Salvar aparência</button>
+      </form>
+      <p id="theme-status" class="notice" role="status"></p>
+    </section>
+  </div>
+</main>
