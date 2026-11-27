@@ -22,6 +22,8 @@ Use as regras em `database.rules.json`. Em um banco compartilhado, o nó `privat
 2. Em uma cópia privada de `hud.lsl`, preencha `DATABASE_URL`, `API_KEY`, `HUD_EMAIL` e `HUD_PASSWORD`. Use uma conta de serviço distinta da conta de administração. Cole a cópia privada em um script dentro do prim. Ajuste `MEDIA_FACE` se a página aparecer na face errada.
 3. Distribua a HUD inteira e o script com a opção de modificação desmarcada para o próximo proprietário. O script consulta o nome do dono no Second Life, recebe a autorização e abre a página automaticamente. Mantenha a cópia com credenciais fora do repositório público.
 
+Se a mídia ainda não foi criada, o toque do dono no prim também tenta abrir o chat. Depois de criada, a face 4 recebe os cliques pelo navegador do viewer. O dono tem acesso aos controles de reprodução da mídia.
+
 O site usa o identificador do viewer e uma credencial gerada pelo script. Quem abre a URL diretamente pelo navegador comum vê uma instrução para vestir a HUD. A conversa é ao vivo, e cada página mantém apenas as mensagens recentes da própria sessão.
 
 ## Publicação

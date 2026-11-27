@@ -6,8 +6,8 @@ string HUD_EMAIL = "";
 string HUD_PASSWORD = "";
 integer MEDIA_FACE = 4;
 
-key loginRequest;
-key grantRequest;
+key loginRequest = NULL_KEY;
+key grantRequest = NULL_KEY;
 string pendingCode;
 string memberKey;
 key avatar;
@@ -31,7 +31,7 @@ showChat(string fragment)
         PRIM_MEDIA_WIDTH_PIXELS, 640,
         PRIM_MEDIA_HEIGHT_PIXELS, 720,
         PRIM_MEDIA_PERMS_INTERACT, PRIM_MEDIA_PERM_OWNER,
-        PRIM_MEDIA_PERMS_CONTROL, PRIM_MEDIA_PERM_NONE
+        PRIM_MEDIA_PERMS_CONTROL, PRIM_MEDIA_PERM_OWNER
     ]);
     if (result != 0) llOwnerSay("Confira a face da mídia. Erro " + (string)result + ".");
     else if (MEDIA_FACE != 0 && llList2String(llGetPrimMediaParams(0, [PRIM_MEDIA_HOME_URL]), 0) == SITE_URL)
@@ -67,6 +67,11 @@ refreshAccess()
 default
 {
     state_entry() { refreshAccess(); }
+
+    touch_start(integer count)
+    {
+        if (llDetectedKey(0) == llGetOwner()) refreshAccess();
+    }
 
     attach(key id)
     {
