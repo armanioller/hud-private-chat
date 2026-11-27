@@ -141,14 +141,15 @@ byId('member-form').addEventListener('submit', async (event) => {
   if (!activeAdmin) return;
   const input = byId('member');
   const status = byId('member-status');
-  const key = normalizeMember(input.value);
+  const enteredName = input.value;
+  const key = normalizeMember(enteredName);
   if (!key) {
     status.textContent = 'Digite o nome de usuário do avatar, sem apelidos ou símbolos.';
     return;
   }
   try {
     await service.set(`members/${key}`, { label: memberName(key) });
-    input.value = '';
+    if (input.value === enteredName) input.value = '';
     status.textContent = 'Avatar autorizado.';
   } catch {
     status.textContent = 'Falha ao adicionar o avatar.';
