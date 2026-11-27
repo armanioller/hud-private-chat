@@ -18,7 +18,7 @@ Use as regras em `database.rules.json`. Em um banco compartilhado, o nó `privat
 
 ## Instalação e distribuição da HUD
 
-1. Crie um prim fino e anexe-o à HUD. A resolução padrão da face de mídia é 640 × 720.
+1. Crie um prim fino e anexe-o à HUD. A mídia usa a face 4, com resolução de 640 × 720.
 2. Em uma cópia privada de `hud.lsl`, preencha `DATABASE_URL`, `API_KEY`, `HUD_EMAIL` e `HUD_PASSWORD`. Use uma conta de serviço distinta da conta de administração. Cole a cópia privada em um script dentro do prim. Ajuste `MEDIA_FACE` se a página aparecer na face errada.
 3. Distribua a HUD inteira e o script com a opção de modificação desmarcada para o próximo proprietário. O script consulta o nome do dono no Second Life, recebe a autorização e abre a página automaticamente. Mantenha a cópia com credenciais fora do repositório público.
 

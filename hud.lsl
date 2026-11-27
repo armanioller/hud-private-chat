@@ -4,7 +4,7 @@ string DATABASE_URL = ""; // Sem barra final.
 string API_KEY = "";
 string HUD_EMAIL = "";
 string HUD_PASSWORD = "";
-integer MEDIA_FACE = 0;
+integer MEDIA_FACE = 4;
 
 key loginRequest;
 key grantRequest;
@@ -14,6 +14,12 @@ key avatar;
 
 showChat(string fragment)
 {
+    if (MEDIA_FACE >= llGetNumberOfSides())
+    {
+        llOwnerSay("Este prim não tem a face " + (string)MEDIA_FACE + ".");
+        return;
+    }
+
     integer result = llSetPrimMediaParams(MEDIA_FACE, [
         PRIM_MEDIA_HOME_URL, SITE_URL,
         PRIM_MEDIA_CURRENT_URL, SITE_URL + fragment,
@@ -28,6 +34,10 @@ showChat(string fragment)
         PRIM_MEDIA_PERMS_CONTROL, PRIM_MEDIA_PERM_NONE
     ]);
     if (result != 0) llOwnerSay("Confira a face da mídia. Erro " + (string)result + ".");
+    else if (MEDIA_FACE != 0 && llList2String(llGetPrimMediaParams(0, [PRIM_MEDIA_HOME_URL]), 0) == SITE_URL)
+    {
+        llClearPrimMedia(0);
+    }
 }
 
 refreshAccess()
