@@ -5,7 +5,7 @@ string API_KEY = "";
 string HUD_EMAIL = "";
 string HUD_PASSWORD = "";
 integer MEDIA_FACE = 4;
-integer THEME_INTERVAL = 15;
+integer THEME_INTERVAL = 3;
 integer GRANT_INTERVAL = 14400;
 string BAR_COLOR_KEY = "chatHud.barColor";
 string DEFAULT_ACCENT = "#cef477";
@@ -55,6 +55,7 @@ requestColor(string field)
 {
     themeRequest = llHTTPRequest(DATABASE_URL + "/privateChatHud/room/theme/" + field + ".json?auth=" + llEscapeURL(authToken),
         [HTTP_METHOD, "GET"], "");
+    if (themeRequest == NULL_KEY) themeAt = llGetUnixTime() + 40;
 }
 
 poll()
@@ -114,7 +115,7 @@ start()
         return;
     }
     avatar = llGetOwner();
-    llSetTimerEvent(5.0);
+    llSetTimerEvent(1.0);
     poll();
 }
 
