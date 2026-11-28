@@ -50,7 +50,7 @@ function renderLanguage() {
   document.querySelectorAll('[data-text]').forEach((node) => { node.textContent = t(node.dataset.text); });
   document.querySelectorAll('[data-placeholder]').forEach((node) => { node.placeholder = t(node.dataset.placeholder); });
   document.querySelectorAll('[data-label]').forEach((node) => { node.setAttribute('aria-label', t(node.dataset.label)); });
-  byId('join-status').textContent = t(joinStatus);
+  renderJoinStatus();
   byId('send-status').textContent = t(sendStatus);
   renderPresence();
   messages.forEach(renderMessage);
@@ -58,9 +58,14 @@ function renderLanguage() {
 
 function showStatus(status) {
   joinStatus = status;
-  byId('join-status').textContent = t(status);
+  renderJoinStatus();
   byId('welcome').hidden = false;
   byId('chat').hidden = true;
+}
+
+function renderJoinStatus() {
+  byId('welcome-title').textContent = t(joinStatus === 'hudOnly' ? 'hudTitle' : 'connectionTitle');
+  byId('join-status').textContent = t(joinStatus);
 }
 
 function queueRoom(next) {
@@ -121,7 +126,9 @@ function stopAccess(status) {
 
 async function connectHud() {
   const attempt = ++accessAttempt;
-  if (!/SecondLife\//i.test(navigator.userAgent)) return stopAccess('hudOnly');
+  // Firestorm's CEF plugin can expose the Dullahan marker on its own.
+  // A recognised browser still needs the grant issued by the attached script.
+  if (!/\b(?:SecondLife\/|Dullahan:)/i.test(navigator.userAgent)) return stopAccess('hudOnly');
   if (!window.isSecureContext || typeof RTCPeerConnection !== 'function') return stopAccess('unsupported');
   const params = new URLSearchParams(location.hash.slice(1));
   if (params.has('denied')) return stopAccess('accessDenied');

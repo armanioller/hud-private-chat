@@ -2,7 +2,7 @@ export const languages = ['pt', 'en', 'es'];
 
 export const copy = {
   pt: {
-    hudTitle: 'Abra a HUD no Second Life', hudOnly: 'Vista a HUD para entrar na conversa.',
+    hudTitle: 'Abra a HUD no Second Life', hudOnly: 'Vista a HUD para entrar na conversa.', connectionTitle: 'Conexão da HUD',
     joining: 'Validando seu avatar…', accessDenied: 'Este avatar não está autorizado ou o acesso expirou.',
     accessExpired: 'Retire e vista a HUD novamente para liberar seu acesso.',
     roomPending: 'A sala ainda está sendo configurada.',
@@ -16,7 +16,7 @@ export const copy = {
     translation: 'Ver tradução', retry: 'Tentar traduzir de novo', you: 'Você',
   },
   en: {
-    hudTitle: 'Open the HUD in Second Life', hudOnly: 'Wear the HUD to join the chat.',
+    hudTitle: 'Open the HUD in Second Life', hudOnly: 'Wear the HUD to join the chat.', connectionTitle: 'HUD connection',
     joining: 'Checking your avatar…', accessDenied: 'This avatar is not approved or the access request expired.',
     accessExpired: 'Detach and wear the HUD again to get access.',
     roomPending: 'The chat is still being set up.',
@@ -30,7 +30,7 @@ export const copy = {
     translation: 'Show translation', retry: 'Retry translation', you: 'You',
   },
   es: {
-    hudTitle: 'Abre el HUD en Second Life', hudOnly: 'Ponte el HUD para entrar al chat.',
+    hudTitle: 'Abre el HUD en Second Life', hudOnly: 'Ponte el HUD para entrar al chat.', connectionTitle: 'Conexión del HUD',
     joining: 'Comprobando tu avatar…', accessDenied: 'Este avatar no está autorizado o el acceso ha caducado.',
     accessExpired: 'Quítate el HUD y vuelve a ponértelo para entrar.',
     roomPending: 'El chat se está configurando.',
