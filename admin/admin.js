@@ -1,5 +1,6 @@
 import { isBrowserTestOwner, memberName, normalizeMember, openFirebase } from '../access.js?v=5';
-import { defaultTheme, newRoomKey, normalizeBackgroundImage, normalizeTheme, renderTheme, themeColors } from '../theme.js?v=7';
+import { defaultTheme, newRoomKey, normalizeBackgroundImage, normalizeTheme, renderTheme, themeColors } from '../theme.js?v=8';
+import { adminCopy } from './copy.js?v=8';
 
 const byId = (id) => document.getElementById(id);
 const adminStatus = byId('admin-status');
@@ -10,17 +11,25 @@ const themeForm = byId('theme-form');
 const submitLogin = byId('submit-login');
 const submitTheme = byId('theme-save');
 const backgroundImage = byId('background-image');
+const languageSelect = byId('admin-language');
 const colorInputs = {
   pageColor: byId('page-color'),
   surfaceColor: byId('surface-color'),
   textColor: byId('text-color'),
   barColor: byId('bar-color'),
+  scrollbarColor: byId('scrollbar-color'),
 };
 const testLogin = new URLSearchParams(location.search).get('teste') === '1';
-if (testLogin) {
-  byId('admin-title').textContent = 'Teste do chat no navegador';
-  document.title = 'Teste do chat · Chat HUD';
-}
+const validationInputs = {
+  email: 'emailInvalid',
+  password: 'passwordRequired',
+  member: 'invalidMember',
+  title: 'titleRequired',
+  'text-size': 'textSizeInvalid',
+  'background-image': 'imageInvalid',
+};
+const languageKey = 'chat-hud.admin-language';
+let language = preferredLanguage();
 let service;
 let activeAdmin;
 let stopWatching = [];
@@ -28,6 +37,72 @@ let authChange = 0;
 let themeDirty = false;
 let colorOverrides = {};
 let savedTheme;
+
+function preferredLanguage() {
+  let saved = [];
+  try {
+    saved = [localStorage.getItem(languageKey), localStorage.getItem('chat-hud.language')];
+  } catch {
+    // Some embedded viewers disable storage.
+  }
+  const candidates = [...saved, ...(navigator.languages ?? []), navigator.language];
+  return candidates
+    .map((code) => code?.toLowerCase().split('-')[0])
+    .find((code) => Object.hasOwn(adminCopy, code)) ?? 'en';
+}
+
+function text(key) {
+  return adminCopy[language][key];
+}
+
+function showStatus(element, key) {
+  if (key) element.dataset.adminCopy = key;
+  else delete element.dataset.adminCopy;
+  element.textContent = key ? text(key) : '';
+}
+
+function localizeRemove(button) {
+  button.textContent = text('remove');
+  button.setAttribute('aria-label', text('removeName').replace('{name}', button.dataset.member));
+}
+
+function renderLanguage() {
+  document.documentElement.lang = language === 'pt' ? 'pt-BR' : language;
+  languageSelect.value = language;
+  const heading = text(testLogin ? 'testTitle' : 'administration');
+  byId('admin-title').textContent = heading;
+  document.title = `${heading} · Chat HUD`;
+  document.querySelectorAll('[data-admin-copy]').forEach((node) => {
+    node.textContent = text(node.dataset.adminCopy);
+  });
+  document.querySelectorAll('[data-admin-label]').forEach((node) => {
+    node.setAttribute('aria-label', text(node.dataset.adminLabel));
+  });
+  document.querySelectorAll('[data-admin-placeholder]').forEach((node) => {
+    node.placeholder = text(node.dataset.adminPlaceholder);
+  });
+  memberList.querySelectorAll('button[data-member]').forEach(localizeRemove);
+  for (const [id, key] of Object.entries(validationInputs)) {
+    const input = byId(id);
+    if (input.validity.customError) input.setCustomValidity(text(key));
+  }
+}
+
+languageSelect.addEventListener('change', () => {
+  language = languageSelect.value;
+  try {
+    localStorage.setItem(languageKey, language);
+  } catch {
+    // The language can still change for this visit.
+  }
+  renderLanguage();
+});
+
+for (const [id, key] of Object.entries(validationInputs)) {
+  const input = byId(id);
+  input.addEventListener('invalid', () => input.setCustomValidity(text(key)));
+  input.addEventListener('input', () => input.setCustomValidity(''));
+}
 
 function themeValues() {
   return normalizeTheme({
@@ -58,7 +133,7 @@ function setThemeForm(theme) {
   byId('text-size').value = theme.textSize;
   byId('density').value = theme.density;
   backgroundImage.value = theme.backgroundImage ?? '';
-  backgroundImage.setCustomValidity('');
+  for (const id of ['title', 'text-size', 'background-image']) byId(id).setCustomValidity('');
   byId('background-opacity').value = theme.backgroundOpacity;
   colorOverrides = Object.fromEntries(Object.keys(colorInputs).filter((field) => theme[field]).map((field) => [field, theme[field]]));
   updatePreview(theme);
@@ -79,16 +154,16 @@ function renderMembers(members) {
     const remove = document.createElement('button');
     name.textContent = memberName(key);
     remove.type = 'button';
-    remove.textContent = 'Remover';
-    remove.setAttribute('aria-label', `Remover ${name.textContent}`);
+    remove.dataset.member = name.textContent;
+    localizeRemove(remove);
     remove.addEventListener('click', async () => {
       if (!activeAdmin) return;
       remove.disabled = true;
       try {
         await service.update({ [`members/${key}`]: null, 'room/key': newRoomKey() });
-        byId('member-status').textContent = 'Acesso removido.';
+        showStatus(byId('member-status'), 'memberRemoved');
       } catch {
-        byId('member-status').textContent = 'Falha ao remover o avatar.';
+        showStatus(byId('member-status'), 'removeFailed');
         remove.disabled = false;
       }
     });
@@ -110,13 +185,13 @@ async function updateLogin(user) {
   submitTheme.disabled = false;
   applySavedTheme(defaultTheme);
   if (!user) return;
-  adminStatus.textContent = 'Verificando acesso…';
+  showStatus(adminStatus, 'checkingAccess');
   try {
     const isAdmin = await service.get(`admins/${user.uid}`) === true;
     const canEnter = isAdmin && (!testLogin || await isBrowserTestOwner(user));
     if (version !== authChange) return;
     if (!canEnter) {
-      adminStatus.textContent = isAdmin ? 'Esta conta não tem acesso ao teste.' : 'Esta conta não tem acesso ao painel.';
+      showStatus(adminStatus, isAdmin ? 'testDenied' : 'adminDenied');
       await service.signOut();
       return;
     }
@@ -131,28 +206,28 @@ async function updateLogin(user) {
       service.watch('members', renderMembers, watchFailed),
       service.watch('room/theme', applySavedTheme, watchFailed),
     ];
-    adminStatus.textContent = '';
+    showStatus(adminStatus);
     panel.hidden = false;
   } catch {
     if (version !== authChange) return;
-    adminStatus.textContent = 'Falha ao abrir o painel. Saia e entre novamente.';
+    showStatus(adminStatus, 'adminOpenFailed');
   }
 }
 
 function watchFailed() {
   activeAdmin = undefined;
   panel.hidden = true;
-  adminStatus.textContent = 'Acesso ao painel indisponível. Saia e entre novamente.';
+  showStatus(adminStatus, 'watchFailed');
 }
 
 login.addEventListener('submit', async (event) => {
   event.preventDefault();
   submitLogin.disabled = true;
-  adminStatus.textContent = 'Entrando…';
+  showStatus(adminStatus, 'signingIn');
   try {
     await service.signIn(byId('email').value.trim(), byId('password').value);
   } catch {
-    adminStatus.textContent = 'Não foi possível entrar. Confira o e-mail e a senha.';
+    showStatus(adminStatus, 'signInFailed');
     submitLogin.disabled = false;
   } finally {
     byId('password').value = '';
@@ -166,9 +241,9 @@ byId('reset-password').addEventListener('click', async () => {
   button.disabled = true;
   try {
     await service.resetPassword(email.value.trim());
-    adminStatus.textContent = 'Se o e-mail estiver cadastrado, você receberá um link para definir sua senha.';
+    showStatus(adminStatus, 'resetSent');
   } catch {
-    adminStatus.textContent = 'Não foi possível pedir o link. Tente novamente.';
+    showStatus(adminStatus, 'resetFailed');
   } finally {
     button.disabled = false;
   }
@@ -177,9 +252,9 @@ byId('reset-password').addEventListener('click', async () => {
 byId('logout').addEventListener('click', async () => {
   try {
     await service.signOut();
-    adminStatus.textContent = '';
+    showStatus(adminStatus);
   } catch {
-    adminStatus.textContent = 'Não foi possível sair. Tente novamente.';
+    showStatus(adminStatus, 'signOutFailed');
   }
 });
 
@@ -191,15 +266,15 @@ byId('member-form').addEventListener('submit', async (event) => {
   const enteredName = input.value;
   const key = normalizeMember(enteredName);
   if (!key) {
-    status.textContent = 'Digite o nome de usuário do avatar, sem apelidos ou símbolos.';
+    showStatus(status, 'invalidMember');
     return;
   }
   try {
     await service.set(`members/${key}`, { label: memberName(key) });
     if (input.value === enteredName) input.value = '';
-    status.textContent = 'Avatar autorizado.';
+    showStatus(status, 'memberAdded');
   } catch {
-    status.textContent = 'Falha ao adicionar o avatar.';
+    showStatus(status, 'memberAddFailed');
   }
 });
 
@@ -224,8 +299,13 @@ byId('bar-use-accent').addEventListener('click', () => {
   updatePreview();
 });
 
+byId('scrollbar-use-accent').addEventListener('click', () => {
+  delete colorOverrides.scrollbarColor;
+  themeDirty = true;
+  updatePreview();
+});
+
 themeForm.addEventListener('input', () => {
-  backgroundImage.setCustomValidity('');
   themeDirty = true;
   updatePreview();
 });
@@ -236,11 +316,11 @@ themeForm.addEventListener('submit', async (event) => {
   const theme = themeValues();
   const status = byId('theme-status');
   if (!byId('title').value.trim()) {
-    status.textContent = 'Digite um título para o chat.';
+    showStatus(status, 'titleRequired');
     return;
   }
   if (backgroundImage.value.trim() && !normalizeBackgroundImage(backgroundImage.value)) {
-    backgroundImage.setCustomValidity('Informe um link HTTPS direto da imagem, com até 500 caracteres.');
+    backgroundImage.setCustomValidity(text('imageInvalid'));
     backgroundImage.reportValidity();
     return;
   }
@@ -251,21 +331,20 @@ themeForm.addEventListener('submit', async (event) => {
     if (version !== authChange) return;
     themeDirty = JSON.stringify(themeValues()) !== JSON.stringify(theme);
     if (!themeDirty) setThemeForm(savedTheme);
-    status.textContent = 'Aparência salva.';
+    showStatus(status, 'themeSaved');
   } catch {
-    if (version === authChange) status.textContent = 'Falha ao salvar a aparência.';
+    if (version === authChange) showStatus(status, 'themeSaveFailed');
   } finally {
     if (version === authChange) submitTheme.disabled = false;
   }
 });
 
+renderLanguage();
 applySavedTheme(defaultTheme);
 openFirebase('hud-admin').then((connection) => {
   service = connection;
   byId('reset-password').disabled = false;
   service.onAuthChanged(updateLogin);
 }).catch((error) => {
-  adminStatus.textContent = error.code === 'hud/setup'
-    ? 'Configure o projeto Firebase para ativar o painel.'
-    : 'Não foi possível conectar ao Firebase.';
+  showStatus(adminStatus, error.code === 'hud/setup' ? 'setupRequired' : 'connectFailed');
 });

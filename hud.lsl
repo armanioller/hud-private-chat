@@ -23,6 +23,21 @@ integer themeAt;
 integer retryAt;
 integer readingAccent;
 
+preparePanelTexture()
+{
+    integer sides = llGetNumberOfSides();
+    list rules = [];
+    integer face;
+    for (face = 0; face < sides; ++face)
+    {
+        list appearance = llGetLinkPrimitiveParams(LINK_THIS, [PRIM_TEXTURE, face]);
+        if (llList2String(appearance, 0) == TEXTURE_PLYWOOD)
+            rules += [PRIM_TEXTURE, face, TEXTURE_BLANK, llList2Vector(appearance, 1),
+                llList2Vector(appearance, 2), llList2Float(appearance, 3)];
+    }
+    if (llGetListLength(rules)) llSetLinkPrimitiveParamsFast(LINK_THIS, rules);
+}
+
 showChat(string fragment)
 {
     if (MEDIA_FACE >= llGetNumberOfSides())
@@ -33,7 +48,7 @@ showChat(string fragment)
 
     integer result = llSetPrimMediaParams(MEDIA_FACE, [
         PRIM_MEDIA_HOME_URL, SITE_URL,
-        PRIM_MEDIA_CURRENT_URL, SITE_URL + "?v=3" + fragment,
+        PRIM_MEDIA_CURRENT_URL, SITE_URL + "?v=8" + fragment,
         PRIM_MEDIA_AUTO_PLAY, TRUE,
         PRIM_MEDIA_AUTO_SCALE, TRUE,
         PRIM_MEDIA_AUTO_ZOOM, FALSE,
@@ -109,6 +124,7 @@ start()
     themeAt = 0;
     retryAt = 0;
     if (!llGetAttached()) return;
+    preparePanelTexture();
     if (API_KEY == "" || DATABASE_URL == "" || HUD_EMAIL == "" || HUD_PASSWORD == "")
     {
         llOwnerSay("Complete a configuração Firebase na sua cópia privada do script.");

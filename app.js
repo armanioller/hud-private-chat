@@ -1,6 +1,6 @@
-import { copy, languages } from './copy.js?v=7';
+import { copy, languages } from './copy.js?v=8';
 import { authorizeHud, isBrowserTestOwner, openFirebase } from './access.js?v=5';
-import { renderTheme, roomKeyPattern } from './theme.js?v=7';
+import { renderTheme, roomKeyPattern } from './theme.js?v=8';
 
 // Trystero uses this API when joining a room. Firestorm still ships CEF 118.
 if (typeof Promise.withResolvers !== 'function') {
@@ -23,11 +23,23 @@ const byId = (id) => document.getElementById(id);
 const readLanguage = byId('language');
 const writingLanguage = byId('writing-language');
 const conversation = byId('conversation');
+const emptyMessage = byId('empty');
+const messageList = document.createElement('div');
+messageList.className = 'conversation-messages';
+messageList.append(emptyMessage);
+conversation.classList.add('has-message-list');
+conversation.append(messageList);
 const messageInput = byId('message');
 const sendButton = byId('send');
 const attachmentButton = byId('attach');
 const attachmentInput = byId('attachment');
 const attachmentStatus = byId('attachment-status');
+const pasteImage = byId('paste-image');
+const attachmentPreview = byId('attachment-preview');
+const attachmentPreviewImage = byId('attachment-preview-image');
+const attachmentPreviewName = byId('attachment-preview-name');
+const attachmentPreviewSend = byId('attachment-preview-send');
+const attachmentPreviewRemove = byId('attachment-preview-remove');
 const reconnect = byId('reconnect');
 const helpOpen = byId('help-open');
 const helpDialog = byId('help-dialog');
@@ -47,18 +59,25 @@ let pendingAuthorization = Promise.resolve();
 let requestedRoom;
 let pendingRoom = Promise.resolve();
 const messages = [];
-const attachmentLimit = 5 * 1024 ** 2;
-const attachmentHistoryLimit = 3 * attachmentLimit;
+const imageLimit = 5 * 1024 ** 2;
+const audioLimit = 20 * 1024 ** 2;
+const attachmentHistoryLimit = 3 * audioLimit;
 const mediaTypes = new Map([
   ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['png', 'image/png'],
   ['gif', 'image/gif'], ['webp', 'image/webp'],
   ['mp3', 'audio/mpeg'], ['ogg', 'audio/ogg'], ['oga', 'audio/ogg'], ['opus', 'audio/ogg'],
   ['wav', 'audio/wav'], ['m4a', 'audio/mp4'],
 ]);
+const clipboardTypes = new Map([
+  ['image/jpeg', 'jpg'], ['image/png', 'png'], ['image/webp', 'webp'], ['image/gif', 'gif'],
+]);
 let attachmentStatusKey = '';
 let attachmentProgress = 0;
 let retainedAttachmentBytes = 0;
 let viewedAttachment;
+let activeAudio;
+let pastedImage;
+let followingLatest = true;
 const attachmentViewer = document.createElement('dialog');
 const attachmentViewerImage = document.createElement('img');
 const attachmentViewerClose = document.createElement('button');
@@ -80,12 +99,13 @@ function preference(value) {
   }
 }
 
-const deviceLanguage = navigator.language?.toLowerCase().split('-')[0];
-readLanguage.value = [preference(), deviceLanguage, 'en'].find((language) => languages.includes(language));
+const deviceLanguages = (navigator.languages?.length ? navigator.languages : [navigator.language])
+  .map((language) => language?.toLowerCase().split('-')[0]);
+readLanguage.value = [preference(), ...deviceLanguages].find((language) => languages.includes(language)) ?? 'en';
 writingLanguage.value = readLanguage.value;
 
 function t(key) {
-  return copy[readLanguage.value][key] ?? '';
+  return copy[readLanguage.value]?.[key] ?? copy.en[key] ?? '';
 }
 
 function renderPresence() {
@@ -95,6 +115,7 @@ function renderPresence() {
   byId('presence').textContent = t(key).replace('{count}', String(total));
   sendButton.disabled = total === 1 || session.sending;
   attachmentButton.disabled = total === 1 || Boolean(session.attachmentUpload);
+  attachmentPreviewSend.disabled = attachmentButton.disabled;
 }
 
 function renderAttachmentStatus() {
@@ -116,6 +137,7 @@ function renderLanguage() {
   renderJoinStatus();
   byId('send-status').textContent = t(sendStatus);
   renderAttachmentStatus();
+  renderPastedImage();
   renderPresence();
   messages.forEach(renderMessage);
 }
@@ -159,6 +181,7 @@ async function syncRoom() {
   if (old) {
     old.attachmentUpload?.abort();
     clearAttachments();
+    clearPastedImage();
     setAttachmentStatus('');
     await old.room.leave().catch(console.warn);
   }
@@ -168,7 +191,7 @@ async function syncRoom() {
   const room = rtc.joinRoom({
     appId: 'sl-chat-hud-v2',
     password: next.key.slice(32),
-    maxReceiveBytes: 2 * attachmentLimit,
+    maxReceiveBytes: 2 * audioLimit,
   }, next.key.slice(0, 32));
   const channel = room.makeAction('hud-chat-v2');
   const attachmentChannel = room.makeAction('hud-media-v1', { kind: 'request' });
@@ -214,11 +237,12 @@ function stopAccess(status) {
   attachmentButton.disabled = true;
   session?.attachmentUpload?.abort();
   clearAttachments();
+  clearPastedImage();
   setAttachmentStatus('');
-  const empty = byId('empty');
-  conversation.replaceChildren(empty);
-  empty.hidden = false;
+  messageList.replaceChildren(emptyMessage);
+  emptyMessage.hidden = false;
   messages.length = 0;
+  followingLatest = true;
   messageInput.value = '';
   sendStatus = '';
   byId('send-status').textContent = '';
@@ -352,10 +376,11 @@ function cleanFilename(filename, extension) {
 function validAttachment(metadata, byteLength) {
   if (!metadata || !validAuthor(metadata.name) || typeof metadata.filename !== 'string'
     || metadata.filename.length > 105 || !Number.isSafeInteger(byteLength)
-    || byteLength < 1 || byteLength > attachmentLimit) return false;
+    || byteLength < 1) return false;
   const extension = filenameExtension(metadata.filename);
-  return mediaTypes.has(extension) && mediaTypes.get(extension) === metadata.mime
-    && cleanFilename(metadata.filename, extension) === metadata.filename;
+  const mime = mediaTypes.get(extension);
+  return mime && mime === metadata.mime && cleanFilename(metadata.filename, extension) === metadata.filename
+    && byteLength <= (mime.startsWith('audio/') ? audioLimit : imageLimit);
 }
 
 function hasSignature(bytes, offset, signature) {
@@ -379,15 +404,16 @@ function matchesMedia(bytes, mime) {
   }
 }
 
-async function sendAttachment() {
-  const file = attachmentInput.files[0];
-  attachmentInput.value = '';
+async function sendAttachment(file) {
   const active = session;
   if (!file || !active || attachmentButton.disabled) return;
-  if (file.size > attachmentLimit) return setAttachmentStatus('attachmentTooLarge');
   const extension = filenameExtension(file.name);
   const mime = mediaTypes.get(extension);
   if (!mime || file.size === 0) return setAttachmentStatus('attachmentInvalid');
+  const isAudio = mime.startsWith('audio/');
+  if (file.size > (isAudio ? audioLimit : imageLimit)) {
+    return setAttachmentStatus(isAudio ? 'audioAttachmentTooLarge' : 'imageAttachmentTooLarge');
+  }
 
   const metadata = { name: active.name, filename: cleanFilename(file.name, extension), mime };
   const controller = new AbortController();
@@ -402,7 +428,7 @@ async function sendAttachment() {
     if (!targets.length) return setAttachmentStatus('attachmentSendFailed');
     const progressByPeer = new Map(targets.map((peerId) => [peerId, 0]));
     const results = await active.attachmentChannel.requestMany(bytes, {
-      targets, metadata, signal: controller.signal, timeoutMs: 60000,
+      targets, metadata, signal: controller.signal, timeoutMs: isAudio ? 180000 : 60000,
       onProgress: (progress, { peerId }) => {
         if (session !== active || controller.signal.aborted || !progressByPeer.has(peerId)) return;
         progressByPeer.set(peerId, progress);
@@ -415,6 +441,7 @@ async function sendAttachment() {
     if (!delivered) return setAttachmentStatus('attachmentSendFailed');
     addAttachment(metadata, bytes, true);
     setAttachmentStatus(delivered < targets.length ? 'attachmentPartial' : '');
+    return true;
   } catch {
     if (session === active && !controller.signal.aborted) setAttachmentStatus('attachmentSendFailed');
   } finally {
@@ -422,6 +449,70 @@ async function sendAttachment() {
       active.attachmentUpload = undefined;
       renderPresence();
     }
+  }
+}
+
+function renderPastedImage() {
+  attachmentPreview.hidden = !pastedImage;
+  if (!pastedImage) return;
+  attachmentPreviewImage.alt = t('pastedImage');
+  attachmentPreviewName.textContent = pastedImage.file.name;
+}
+
+function clearPastedImage() {
+  if (!pastedImage) return;
+  URL.revokeObjectURL(pastedImage.url);
+  pastedImage = undefined;
+  attachmentPreviewImage.removeAttribute('src');
+  attachmentPreviewImage.hidden = true;
+  renderPastedImage();
+}
+
+function stagePastedImage(blob, mime = blob.type) {
+  const extension = clipboardTypes.get(mime);
+  if (!extension || blob.size === 0) return setAttachmentStatus('attachmentInvalid');
+  if (blob.size > imageLimit) return setAttachmentStatus('imageAttachmentTooLarge');
+  const name = blob instanceof File && mediaTypes.get(filenameExtension(blob.name)) === mime
+    ? cleanFilename(blob.name, filenameExtension(blob.name)) : `image.${extension}`;
+  clearPastedImage();
+  const file = new File([blob], name, { type: mime });
+  pastedImage = { file, url: URL.createObjectURL(file) };
+  attachmentPreviewImage.src = pastedImage.url;
+  attachmentPreviewImage.hidden = false;
+  setAttachmentStatus('attachmentReady');
+  renderPastedImage();
+}
+
+function handlePastedImage(event) {
+  if (!session || helpDialog.open || attachmentViewer.open) return;
+  const clipboard = event.clipboardData;
+  if (!clipboard) return;
+  const item = Array.from(clipboard.items).find((entry) => entry.kind === 'file' && clipboardTypes.has(entry.type));
+  const image = item?.getAsFile() ?? Array.from(clipboard.files).find((file) => clipboardTypes.has(file.type));
+  if (!image) return;
+  event.preventDefault();
+  stagePastedImage(image, item?.type || image.type);
+}
+
+async function readClipboardImage() {
+  const active = session;
+  if (!active || pasteImage.disabled) return;
+  pasteImage.disabled = true;
+  try {
+    const items = await navigator.clipboard.read();
+    if (session !== active) return;
+    for (const item of items) {
+      const mime = item.types.find((type) => clipboardTypes.has(type));
+      if (!mime) continue;
+      const blob = await item.getType(mime);
+      if (session === active) stagePastedImage(blob, mime);
+      return;
+    }
+    setAttachmentStatus('pasteImageEmpty');
+  } catch {
+    if (session === active) setAttachmentStatus('pasteImageUnavailable');
+  } finally {
+    pasteImage.disabled = false;
   }
 }
 
@@ -457,7 +548,6 @@ async function sendMessage(event) {
 }
 
 function addMessage(value, own) {
-  const sticky = own || nearBottom();
   const element = createMessageElement(value.name, own);
   const body = document.createElement('p');
   const note = document.createElement('small');
@@ -475,7 +565,7 @@ function addMessage(value, own) {
     renderMessage(message);
   });
   element.append(body, note, toggle);
-  appendMessage(message, sticky);
+  appendMessage(message);
 }
 
 function createMessageElement(name, own) {
@@ -489,8 +579,8 @@ function createMessageElement(name, own) {
 }
 
 function addAttachment({ name, filename, mime }, bytes, own) {
-  const sticky = own || nearBottom();
   const element = createMessageElement(name, own);
+  element.classList.add('attachment');
   const content = document.createElement('div');
   const download = document.createElement('a');
   const isImage = mime.startsWith('image/');
@@ -499,7 +589,6 @@ function addAttachment({ name, filename, mime }, bytes, own) {
   const attachment = { isImage, preview, url, download, byteLength: bytes.byteLength };
   const message = { element, attachment };
   content.className = 'message-attachment';
-  preview.src = url;
   if (isImage) {
     const enlarge = document.createElement('button');
     enlarge.type = 'button';
@@ -516,11 +605,11 @@ function addAttachment({ name, filename, mime }, bytes, own) {
     });
     content.append(enlarge);
   } else {
-    preview.controls = true;
-    preview.preload = 'none';
-    if (embeddedViewer) preview.setAttribute('controlslist', 'nodownload');
-    content.append(preview);
+    preview.hidden = true;
+    preview.preload = 'metadata';
+    content.append(preview, createAudioPlayer(attachment, filename));
   }
+  preview.src = url;
   download.className = 'attachment-download';
   download.href = url;
   download.download = filename;
@@ -530,12 +619,92 @@ function addAttachment({ name, filename, mime }, bytes, own) {
   content.append(download);
   element.append(content);
   retainedAttachmentBytes += attachment.byteLength;
-  appendMessage(message, sticky);
+  appendMessage(message);
 }
 
-function appendMessage(message, sticky) {
-  byId('empty').hidden = true;
-  conversation.append(message.element);
+function formatAudioTime(seconds) {
+  const elapsed = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
+}
+
+function createAudioPlayer(attachment, filename) {
+  const audio = attachment.preview;
+  const group = document.createElement('div');
+  const toggle = document.createElement('button');
+  const track = document.createElement('div');
+  const title = document.createElement('span');
+  const seek = document.createElement('input');
+  const times = document.createElement('span');
+  const status = document.createElement('span');
+  group.className = 'audio-player';
+  group.setAttribute('role', 'group');
+  toggle.className = 'audio-toggle';
+  toggle.type = 'button';
+  track.className = 'audio-track';
+  title.className = 'audio-title';
+  title.textContent = filename;
+  seek.className = 'audio-seek';
+  seek.type = 'range';
+  seek.min = '0';
+  seek.step = '0.01';
+  times.className = 'audio-times';
+  status.className = 'audio-status';
+  status.setAttribute('role', 'status');
+  track.append(title, seek, times, status);
+  group.append(toggle, track);
+  let failed = false;
+
+  function render() {
+    const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+    const time = duration ? Math.min(audio.currentTime, duration) : 0;
+    const playing = !audio.paused && !audio.ended;
+    const statusKey = failed || audio.error ? 'audioError'
+      : playing && audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ? 'audioLoading' : '';
+    group.setAttribute('aria-label', t('audioAttachment'));
+    toggle.textContent = playing ? 'Ⅱ' : '▶';
+    toggle.setAttribute('aria-label', t(playing ? 'audioPause' : 'audioPlay'));
+    toggle.disabled = Boolean(audio.error);
+    seek.max = String(duration || 1);
+    seek.value = String(time);
+    seek.disabled = !duration || Boolean(audio.error);
+    seek.style.setProperty('--audio-progress', duration ? `${100 * time / duration}%` : '0%');
+    seek.setAttribute('aria-label', t('audioSeek'));
+    times.textContent = `${formatAudioTime(time)} / ${formatAudioTime(duration)}`;
+    seek.setAttribute('aria-valuetext', times.textContent);
+    const statusText = t(statusKey);
+    if (status.textContent !== statusText) status.textContent = statusText;
+    status.hidden = !statusKey;
+  }
+
+  toggle.addEventListener('click', async () => {
+    if (!audio.paused && !audio.ended) {
+      audio.pause();
+      return;
+    }
+    activeAudio?.pause();
+    activeAudio = audio;
+    failed = false;
+    try {
+      await audio.play();
+    } catch (error) {
+      if (error.name !== 'AbortError') failed = true;
+    }
+    if (group.isConnected) render();
+  });
+  seek.addEventListener('input', () => {
+    audio.currentTime = Number(seek.value);
+    render();
+  });
+  for (const event of ['loadedmetadata', 'durationchange', 'timeupdate', 'play', 'playing', 'pause', 'ended', 'waiting', 'error']) {
+    audio.addEventListener(event, render);
+  }
+  attachment.renderAudio = render;
+  return group;
+}
+
+function appendMessage(message) {
+  emptyMessage.hidden = true;
+  messageList.append(message.element);
   messages.push(message);
   if (messages.length > 100) disposeMessage(messages.shift());
   while (retainedAttachmentBytes > attachmentHistoryLimit) {
@@ -543,7 +712,8 @@ function appendMessage(message, sticky) {
     disposeMessage(messages.splice(index, 1)[0]);
   }
   renderMessage(message);
-  if (sticky) conversation.scrollTop = conversation.scrollHeight;
+  followingLatest = true;
+  scrollToLatest();
 }
 
 function disposeMessage(message) {
@@ -551,6 +721,7 @@ function disposeMessage(message) {
   if (attachment) {
     if (viewedAttachment === message) attachmentViewer.close();
     if (!attachment.isImage) {
+      if (activeAudio === attachment.preview) activeAudio = undefined;
       attachment.preview.pause();
       attachment.preview.removeAttribute('src');
       attachment.preview.load();
@@ -565,18 +736,18 @@ function clearAttachments() {
   for (let index = messages.length - 1; index >= 0; index--) {
     if (messages[index].attachment) disposeMessage(messages.splice(index, 1)[0]);
   }
-  byId('empty').hidden = messages.length > 0;
+  emptyMessage.hidden = messages.length > 0;
 }
 
-function nearBottom() {
-  return conversation.scrollHeight - conversation.clientHeight - conversation.scrollTop < 40;
+function scrollToLatest() {
+  if (followingLatest) conversation.scrollTop = conversation.scrollHeight;
 }
 
 function renderMessage(message) {
   if (message.attachment) {
     const { isImage, preview, download } = message.attachment;
     if (isImage) preview.alt = t('imageAttachment');
-    else preview.setAttribute('aria-label', t('audioAttachment'));
+    else message.attachment.renderAudio();
     download.textContent = t('downloadAttachment');
     return;
   }
@@ -615,22 +786,45 @@ async function translateMessage(message, target, pending) {
     pending.state = 'failed';
   }
   if (message.element.isConnected && target === readLanguage.value) {
-    const sticky = nearBottom();
     renderMessage(message);
-    if (sticky) conversation.scrollTop = conversation.scrollHeight;
+    scrollToLatest();
   }
 }
 
+conversation.addEventListener('scroll', () => {
+  followingLatest = conversation.scrollHeight - conversation.clientHeight - conversation.scrollTop < 3;
+});
+const scrollObserver = new ResizeObserver(scrollToLatest);
+scrollObserver.observe(conversation);
+scrollObserver.observe(messageList);
 readLanguage.addEventListener('change', () => {
   writingLanguage.value = readLanguage.value;
   preference(readLanguage.value);
   messages.forEach((message) => { message.showOriginal = false; });
   renderLanguage();
-  conversation.scrollTop = conversation.scrollHeight;
+  scrollToLatest();
 });
 byId('compose').addEventListener('submit', sendMessage);
 attachmentButton.addEventListener('click', () => attachmentInput.click());
-attachmentInput.addEventListener('change', () => { void sendAttachment(); });
+attachmentInput.addEventListener('change', () => {
+  const file = attachmentInput.files[0];
+  attachmentInput.value = '';
+  void sendAttachment(file);
+});
+document.addEventListener('paste', handlePastedImage);
+if (typeof navigator.clipboard?.read === 'function') {
+  pasteImage.hidden = false;
+  pasteImage.addEventListener('click', () => { void readClipboardImage(); });
+}
+attachmentPreviewSend.addEventListener('click', async () => {
+  const image = pastedImage;
+  if (image && await sendAttachment(image.file) && pastedImage === image) clearPastedImage();
+});
+attachmentPreviewRemove.addEventListener('click', () => {
+  clearPastedImage();
+  if (attachmentStatusKey === 'attachmentReady') setAttachmentStatus('');
+  messageInput.focus();
+});
 attachmentViewerClose.addEventListener('click', () => attachmentViewer.close());
 attachmentViewer.addEventListener('close', () => {
   attachmentViewerImage.removeAttribute('src');

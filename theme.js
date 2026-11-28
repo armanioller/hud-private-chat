@@ -18,6 +18,7 @@ const colorFields = {
   surfaceColor: 'surface',
   textColor: 'ink',
   barColor: 'bar-color',
+  scrollbarColor: 'scrollbar-color',
 };
 const defaultBarColor = '#c2df99';
 
@@ -57,7 +58,7 @@ export function normalizeTheme(values) {
     accent: hexColor(accent) ?? defaultTheme.accent,
     textSize: clampInteger(textSize, 14, 22, defaultTheme.textSize),
     density: density === 'comfortable' ? 'comfortable' : 'compact',
-    backgroundOpacity: clampInteger(backgroundOpacity, 0, 75, 25),
+    backgroundOpacity: clampInteger(backgroundOpacity, 0, 100, 25),
   };
   for (const field of Object.keys(colorFields)) {
     const color = hexColor(values?.[field]);
@@ -76,6 +77,7 @@ export function themeColors(values) {
     surfaceColor,
     textColor: values?.textColor ?? matchingText(surfaceColor, palette.ink),
     barColor: values?.barColor ?? (values?.accent === defaultTheme.accent ? defaultBarColor : values?.accent ?? defaultBarColor),
+    scrollbarColor: values?.scrollbarColor ?? values?.accent ?? defaultTheme.accent,
   };
 }
 
@@ -111,8 +113,9 @@ export function renderTheme(values, element = document.documentElement) {
   const theme = normalizeTheme(values);
   const { mode, accent, textSize, density, backgroundImage, backgroundOpacity } = theme;
   const palette = { ...palettes[mode] };
+  const colors = themeColors(theme);
   if (theme.pageColor || theme.surfaceColor || theme.textColor) {
-    const { pageColor: page, surfaceColor: surface, textColor: ink } = themeColors(theme);
+    const { pageColor: page, surfaceColor: surface, textColor: ink } = colors;
     Object.assign(palette, {
       page, surface, ink,
       field: blend(surface, page, 0.65),
@@ -135,7 +138,8 @@ export function renderTheme(values, element = document.documentElement) {
     accent,
     'on-accent': readableText(accent),
     'page-ink': theme.textColor ?? matchingText(palette.page, palette.ink),
-    'bar-color': themeColors(theme).barColor,
+    'bar-color': colors.barColor,
+    'scrollbar-color': colors.scrollbarColor,
     'message-size': `${textSize}px`,
     'background-image': backgroundImage ? `url(${JSON.stringify(backgroundImage)})` : 'none',
     'background-opacity': String(backgroundOpacity / 100),

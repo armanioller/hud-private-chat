@@ -103,11 +103,14 @@
             ".read": "auth != null && root.child('privateChatHud').child('hudIssuers').child(auth.uid).val() === true",
             ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
           },
+          "scrollbarColor": {
+            ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+          },
           "backgroundImage": {
             ".validate": "newData.isString() && newData.val().length <= 500 && newData.val().matches(/^https:\\/\\/.+$/)"
           },
           "backgroundOpacity": {
-            ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 75"
+            ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 100"
           },
           "density": {
             ".validate": "newData.val() === 'compact' || newData.val() === 'comfortable'"

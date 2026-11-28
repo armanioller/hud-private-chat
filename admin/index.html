@@ -1,37 +1,44 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Administração · Chat HUD</title>
+<title>Administration · Chat HUD</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="../style.css?v=7">
-<link rel="stylesheet" href="./admin.css?v=7">
-<script type="module" src="./admin.js?v=7"></script>
+<link rel="stylesheet" href="../style.css?v=8">
+<link rel="stylesheet" href="./admin.css?v=8">
+<script type="module" src="./admin.js?v=8"></script>
 
 <main class="admin">
   <header class="admin-header">
-    <h1 id="admin-title">Administração</h1>
-    <button id="logout" type="button" hidden>Sair</button>
+    <h1 id="admin-title">Administration</h1>
+    <div class="admin-header-actions">
+      <select id="admin-language" aria-label="Interface language" data-admin-label="language">
+        <option value="en" lang="en">English</option>
+        <option value="pt" lang="pt-BR">Português</option>
+        <option value="es" lang="es">Español</option>
+      </select>
+      <button id="logout" type="button" data-admin-copy="logout" hidden>Sign out</button>
+    </div>
   </header>
   <form id="login" class="card login">
-    <label for="email">E-mail de administrador</label>
+    <label for="email" data-admin-copy="email">Administrator email</label>
     <input id="email" type="email" autocomplete="username" required>
-    <label for="password">Senha</label>
+    <label for="password" data-admin-copy="password">Password</label>
     <input id="password" type="password" autocomplete="current-password" required>
-    <button id="submit-login" class="primary" type="submit" disabled>Entrar</button>
-    <button id="reset-password" class="text-button" type="button" disabled>Definir ou trocar minha senha</button>
+    <button id="submit-login" class="primary" type="submit" data-admin-copy="login" disabled>Sign in</button>
+    <button id="reset-password" class="text-button" type="button" data-admin-copy="reset" disabled>Set or reset my password</button>
   </form>
   <p id="admin-status" class="notice" role="status"></p>
 
   <div id="panel" class="admin-grid" hidden>
     <section class="card">
-      <h2>Avatares autorizados</h2>
+      <h2 data-admin-copy="members">Authorized avatars</h2>
       <form id="member-form">
-        <label for="member">Nome de usuário do Second Life</label>
+        <label for="member" data-admin-copy="memberName">Second Life username</label>
         <div class="form-row">
-          <input id="member" autocomplete="off" required maxlength="63" placeholder="Ex. armani.oller">
-          <button class="primary" type="submit">Adicionar</button>
+          <input id="member" autocomplete="off" required maxlength="63" placeholder="E.g. armani.oller" data-admin-placeholder="memberExample">
+          <button class="primary" type="submit" data-admin-copy="add">Add</button>
         </div>
       </form>
       <ul id="members"></ul>
@@ -39,69 +46,96 @@
     </section>
 
     <section class="card">
-      <h2>Aparência</h2>
+      <h2 data-admin-copy="appearance">Appearance</h2>
       <form id="theme-form">
-        <label for="title">Título</label>
+        <label for="title" data-admin-copy="title">Title</label>
         <input id="title" maxlength="48" required value="Chat HUD">
         <div class="theme-fields">
-          <label for="mode">Tema
-            <select id="mode"><option value="dark">Escuro</option><option value="light">Claro</option></select>
+          <label for="mode">
+            <span data-admin-copy="theme">Theme</span>
+            <select id="mode">
+              <option value="dark" data-admin-copy="dark">Dark</option>
+              <option value="light" data-admin-copy="light">Light</option>
+            </select>
           </label>
-          <label for="text-size">Tamanho do texto
+          <label for="text-size">
+            <span data-admin-copy="textSize">Text size</span>
             <input id="text-size" type="number" step="1" min="14" max="22" value="16">
           </label>
-          <label for="density">Espaçamento
-            <select id="density"><option value="compact">Compacto</option><option value="comfortable">Confortável</option></select>
+          <label for="density">
+            <span data-admin-copy="spacing">Spacing</span>
+            <select id="density">
+              <option value="compact" data-admin-copy="compact">Compact</option>
+              <option value="comfortable" data-admin-copy="comfortable">Comfortable</option>
+            </select>
           </label>
         </div>
         <fieldset>
-          <legend>Cores</legend>
+          <legend data-admin-copy="colors">Colors</legend>
           <div class="theme-colors">
-            <label for="page-color">Página
+            <label for="page-color">
+              <span data-admin-copy="pageColor">Page</span>
               <input id="page-color" type="color" value="#121614">
             </label>
-            <label for="surface-color">Painéis
+            <label for="surface-color">
+              <span data-admin-copy="panelsColor">Panels</span>
               <input id="surface-color" type="color" value="#1b211d">
             </label>
-            <label for="text-color">Texto
+            <label for="text-color">
+              <span data-admin-copy="textColor">Text</span>
               <input id="text-color" type="color" value="#f3f5ee">
             </label>
-            <label for="accent">Destaque
+            <label for="accent">
+              <span data-admin-copy="accent">Accent</span>
               <input id="accent" type="color" value="#cef477">
             </label>
-            <label for="bar-color">Barra da HUD
+            <label for="bar-color">
+              <span data-admin-copy="hudBar">HUD bar</span>
               <input id="bar-color" type="color" value="#c2df99">
             </label>
+            <label for="scrollbar-color">
+              <span data-admin-copy="scrollbar">Scrollbar</span>
+              <input id="scrollbar-color" type="color" value="#cef477">
+            </label>
           </div>
-          <button id="bar-use-accent" class="text-button" type="button">Usar destaque na barra</button>
-          <button id="theme-reset-colors" class="text-button" type="button">Restaurar cores padrão</button>
+          <div class="color-actions">
+            <button id="bar-use-accent" class="text-button" type="button" data-admin-copy="barUseAccent">Use accent on the HUD bar</button>
+            <button id="scrollbar-use-accent" class="text-button" type="button" data-admin-copy="scrollbarUseAccent">Use accent on the scrollbar</button>
+            <button id="theme-reset-colors" class="text-button" type="button" data-admin-copy="resetColors">Restore default colors</button>
+          </div>
         </fieldset>
-        <label for="background-image">Imagem de fundo</label>
+        <label for="background-image" data-admin-copy="backgroundImage">Background image</label>
         <input id="background-image" type="url" inputmode="url" maxlength="500" spellcheck="false"
           placeholder="https://..." aria-describedby="background-image-help">
-        <p id="background-image-help" class="field-help">Cole o link HTTPS direto da imagem.</p>
+        <p id="background-image-help" class="field-help" data-admin-copy="backgroundHelp">Paste a direct HTTPS link to the image.</p>
         <label class="opacity-control" for="background-opacity">
-          <span>Opacidade</span>
-          <input id="background-opacity" type="range" min="0" max="75" value="25">
+          <span data-admin-copy="imageOpacity">Image visibility</span>
+          <input id="background-opacity" type="range" min="0" max="100" value="25">
           <output id="background-opacity-value" for="background-opacity">25%</output>
         </label>
-        <div id="preview" class="preview" aria-label="Prévia da HUD">
+        <div id="preview" class="preview" role="group" aria-label="HUD preview" data-admin-label="preview">
           <div class="preview-bar" aria-hidden="true"></div>
           <div class="preview-hud">
             <div class="preview-chat">
-              <strong data-room-title>Chat HUD</strong>
-              <article class="message">
-                <p class="message-meta">armani.oller</p>
-                <p class="message-body">A gente se vê no Second Life?</p>
-              </article>
+              <div class="preview-scroll" tabindex="0" role="region" aria-label="Conversation preview" data-admin-label="conversationPreview">
+                <strong data-room-title>Chat HUD</strong>
+                <article class="message">
+                  <p class="message-meta">armani.oller</p>
+                  <p class="message-body" data-admin-copy="previewQuestion">See you in Second Life?</p>
+                </article>
+                <article class="message own">
+                  <p class="message-meta">morgan</p>
+                  <p class="message-body" data-admin-copy="previewReply">See you there!</p>
+                </article>
+              </div>
             </div>
             <div class="preview-compose" aria-hidden="true">
-              <span class="preview-field">Digite sua mensagem</span>
-              <span class="preview-button">Enviar</span>
+              <span class="preview-field" data-admin-copy="messagePlaceholder">Type a message</span>
+              <span class="preview-button" data-admin-copy="send">Send</span>
             </div>
           </div>
         </div>
-        <button id="theme-save" class="primary" type="submit">Salvar aparência</button>
+        <button id="theme-save" class="primary" type="submit" data-admin-copy="saveTheme">Save appearance</button>
       </form>
       <p id="theme-status" class="notice" role="status"></p>
     </section>

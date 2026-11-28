@@ -1,64 +1,72 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
 <title>Chat HUD · Second Life</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=7">
-<script type="module" src="./app.js?v=7"></script>
+<link rel="stylesheet" href="./style.css?v=8">
+<script type="module" src="./app.js?v=8"></script>
 
 <main class="hud">
-  <button id="help-open" class="help-button help-open" type="button" aria-haspopup="dialog" aria-controls="help-dialog" data-label="helpOpen" aria-label="Abrir ajuda">?</button>
-
   <section id="welcome" class="welcome" aria-labelledby="welcome-title">
     <div class="welcome-content">
-      <h2 id="welcome-title" data-text="hudTitle">Abra a HUD no Second Life</h2>
+      <h2 id="welcome-title" data-text="hudTitle">Open the HUD in Second Life</h2>
       <p id="join-status" role="status"></p>
-      <button id="reconnect" class="primary" type="button" data-text="reconnect" hidden>Tentar reconectar</button>
-      <noscript>Ative o JavaScript para usar a HUD. Enable JavaScript to use the HUD.</noscript>
+      <button id="reconnect" class="primary" type="button" data-text="reconnect" hidden>Try reconnecting</button>
+      <noscript>Enable JavaScript to use the HUD.</noscript>
     </div>
   </section>
 
   <section id="chat" class="chat" aria-labelledby="room-title" hidden>
     <h1 id="room-title" class="visually-hidden" data-room-title>Chat HUD</h1>
     <div id="conversation" class="conversation" role="log" aria-labelledby="room-title" tabindex="0">
-      <p class="empty" id="empty" data-text="empty">As mensagens da conversa aparecem aqui.</p>
+      <p class="empty" id="empty" data-text="empty">Messages will appear here.</p>
     </div>
   </section>
 
   <form id="compose" class="compose">
     <div class="composer-options">
       <label class="language-control" for="language">
-        <span data-text="readIn">Ler em</span>
+        <span data-text="readIn">Read in</span>
         <select id="language">
+          <option value="en" lang="en" selected>English</option>
           <option value="pt" lang="pt-BR">Português</option>
-          <option value="en" lang="en">English</option>
           <option value="es" lang="es">Español</option>
         </select>
       </label>
       <label class="language-control" for="writing-language">
-        <span data-text="writeIn">Escrever em</span>
+        <span data-text="writeIn">Write in</span>
         <select id="writing-language">
+          <option value="en" lang="en" selected>English</option>
           <option value="pt" lang="pt-BR">Português</option>
-          <option value="en" lang="en">English</option>
           <option value="es" lang="es">Español</option>
         </select>
       </label>
+      <button id="help-open" class="help-button help-open" type="button" aria-haspopup="dialog" aria-controls="help-dialog" data-label="helpOpen" aria-label="Open help">?</button>
     </div>
     <div class="composer-online">
       <div class="composer-presence">
         <p id="presence" role="status"></p>
         <p id="avatar-name" class="avatar-name"></p>
-        <button id="browser-test-exit" class="browser-test-exit text-button" type="button" data-text="browserTestExit" hidden>Sair</button>
+        <button id="browser-test-exit" class="browser-test-exit text-button" type="button" data-text="browserTestExit" hidden>Sign out</button>
+      </div>
+      <div id="attachment-preview" class="attachment-preview" role="group" aria-labelledby="attachment-preview-name" hidden>
+        <img id="attachment-preview-image" alt="" hidden>
+        <span id="attachment-preview-name"></span>
+        <button id="attachment-preview-send" class="primary" type="button" data-text="sendPastedImage">Send image</button>
+        <button id="attachment-preview-remove" class="text-button" type="button" data-label="removeAttachmentPreview" aria-label="Remove attachment">×</button>
       </div>
       <div class="composer-row">
-        <button id="attach" class="attach-button" type="button" data-label="attachLabel" aria-label="Anexar imagem ou áudio" disabled>
+        <button id="attach" class="attach-button" type="button" data-label="attachLabel" aria-label="Attach an image or audio file" disabled>
           <span class="paperclip-icon" aria-hidden="true"></span>
         </button>
-        <input id="message" name="message" maxlength="500" type="text" autocomplete="off" required placeholder="Digite sua mensagem" data-placeholder="messagePlaceholder" data-label="messagePlaceholder" aria-label="Digite sua mensagem">
-        <button id="send" class="primary" type="submit" data-text="send" disabled>Enviar</button>
+        <button id="paste-image" class="attach-button" type="button" data-label="pasteImage" aria-label="Paste image" hidden>
+          <span class="clipboard-icon" aria-hidden="true"></span>
+        </button>
+        <input id="message" name="message" maxlength="500" type="text" autocomplete="off" required placeholder="Type your message" data-placeholder="messagePlaceholder" data-label="messagePlaceholder" aria-label="Type your message">
+        <button id="send" class="primary" type="submit" data-text="send" disabled>Send</button>
       </div>
       <input id="attachment" type="file" accept="image/jpeg,image/png,image/webp,image/gif,audio/mpeg,audio/ogg,audio/wav,audio/mp4,.mp3,.ogg,.wav,.m4a" hidden>
       <p id="attachment-status" class="notice" role="status"></p>
@@ -68,29 +76,29 @@
 
   <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
     <header class="help-header">
-      <h2 id="help-title" data-text="helpTitle">Como usar a HUD</h2>
-      <button id="help-close" class="help-button help-close" type="button" data-label="helpClose" aria-label="Fechar ajuda" autofocus>×</button>
+      <h2 id="help-title" data-text="helpTitle">Using the HUD</h2>
+      <button id="help-close" class="help-button help-close" type="button" data-label="helpClose" aria-label="Close help" autofocus>×</button>
     </header>
     <div class="help-content">
       <section>
-        <h3 data-text="helpStartTitle">Entre na conversa</h3>
-        <p data-text="helpStartBody">Vista a HUD no Second Life. Se o seu avatar estiver autorizado, a conversa abre automaticamente. Se o acesso expirar, retire e vista a HUD novamente.</p>
+        <h3 data-text="helpStartTitle">Join the chat</h3>
+        <p data-text="helpStartBody">Wear the HUD in Second Life. If your avatar is approved, the chat opens automatically. If access expires, detach and wear the HUD again.</p>
       </section>
       <section>
-        <h3 data-text="helpReadTitle">Leia no seu idioma</h3>
-        <p data-text="helpReadBody">Em Ler em, escolha o idioma em que quer ler as mensagens. Use Ver original para conferir o texto enviado.</p>
+        <h3 data-text="helpReadTitle">Read in your language</h3>
+        <p data-text="helpReadBody">Under Read in, choose the language you want to read messages in. Use Show original to see the text as it was sent.</p>
       </section>
       <section>
-        <h3 data-text="helpWriteTitle">Envie uma mensagem</h3>
-        <p data-text="helpWriteBody">Em Escrever em, escolha o idioma em que vai digitar. Quando houver outra pessoa na conversa, digite a mensagem e pressione Enter ou Enviar.</p>
+        <h3 data-text="helpWriteTitle">Send a message</h3>
+        <p data-text="helpWriteBody">Under Write in, choose the language you will type in. When someone else is in the chat, type your message and press Enter or select Send.</p>
       </section>
       <section>
-        <h3 data-text="helpAttachmentTitle">Compartilhe uma imagem ou áudio</h3>
-        <p data-text="helpAttachmentBody">Use o clipe para enviar um arquivo de até 5 MB. Quem estiver na conversa pode abrir a imagem, reproduzir o áudio ou baixar o arquivo.</p>
+        <h3 data-text="helpAttachmentTitle">Share an image or audio file</h3>
+        <p data-text="helpAttachmentBody">Use the paperclip to share images up to 5 MB or audio up to 20 MB. To paste a screenshot, press Ctrl+V or ⌘V and select Send image.</p>
       </section>
       <section>
-        <h3 data-text="helpControlsTitle">Ajuste a HUD na tela</h3>
-        <p data-text="helpControlsBody">Arraste pelos pontinhos da barrinha para mover a HUD. Use − e + para ajustar o tamanho e as setas para mostrar ou ocultar a conversa.</p>
+        <h3 data-text="helpControlsTitle">Adjust the HUD on your screen</h3>
+        <p data-text="helpControlsBody">Drag the dots on the bar to move the HUD. Use − and + to resize it and the arrows to show or hide the chat.</p>
       </section>
     </div>
   </dialog>
