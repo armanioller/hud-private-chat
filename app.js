@@ -1,6 +1,7 @@
-import { copy, languages } from './copy.js?v=8';
-import { authorizeHud, isBrowserTestOwner, openFirebase } from './access.js?v=5';
-import { renderTheme, roomKeyPattern } from './theme.js?v=8';
+import { copy, languages } from './copy.js?v=9';
+import { authorizeHud, isBrowserTestOwner, memberName, normalizeMember, openFirebase } from './access.js?v=5';
+import { directTransportKey, inviteDirect, respondDirect, watchDirectContacts, watchDirectRoom } from './direct.js?v=9';
+import { renderTheme, roomKeyPattern } from './theme.js?v=9';
 
 // Trystero uses this API when joining a room. Firestorm still ships CEF 118.
 if (typeof Promise.withResolvers !== 'function') {
@@ -41,9 +42,19 @@ const attachmentPreviewName = byId('attachment-preview-name');
 const attachmentPreviewSend = byId('attachment-preview-send');
 const attachmentPreviewRemove = byId('attachment-preview-remove');
 const reconnect = byId('reconnect');
+const hudRetry = byId('hud-retry');
 const helpOpen = byId('help-open');
 const helpDialog = byId('help-dialog');
 const browserTestExit = byId('browser-test-exit');
+const roomSwitch = byId('room-switch');
+const groupOpen = byId('group-open');
+const directOpen = byId('direct-open');
+const roomTarget = byId('room-target');
+const directDialog = byId('direct-dialog');
+const directForm = byId('direct-form');
+const directMember = byId('direct-member');
+const directStatus = byId('direct-status');
+const directContacts = byId('direct-contacts');
 const embeddedViewer = /\b(?:SecondLife\/|Dullahan:)/i.test(navigator.userAgent);
 const browserTest = !embeddedViewer && new URLSearchParams(location.search).get('teste') === '1';
 const browserTestLogin = './admin/?teste=1';
@@ -58,6 +69,8 @@ let accessAttempt = 0;
 let pendingAuthorization = Promise.resolve();
 let requestedRoom;
 let pendingRoom = Promise.resolve();
+let directContext;
+let pickerSession;
 const messages = [];
 const imageLimit = 5 * 1024 ** 2;
 const audioLimit = 20 * 1024 ** 2;
@@ -109,8 +122,24 @@ function t(key) {
   return copy[readLanguage.value]?.[key] ?? copy.en[key] ?? '';
 }
 
+function sameRoom(first, second) {
+  return first?.key === second?.key && first?.name === second?.name && first?.peer === second?.peer;
+}
+
+function isCurrent(candidate) {
+  return Boolean(candidate && candidate === session && sameRoom(candidate, requestedRoom));
+}
+
 function renderPresence() {
-  if (!session) return;
+  if (!isCurrent(session)) {
+    messageInput.disabled = true;
+    sendButton.disabled = true;
+    attachmentButton.disabled = true;
+    attachmentPreviewSend.disabled = true;
+    byId('presence').textContent = t(directContext?.connectionStatus ?? '');
+    return;
+  }
+  messageInput.disabled = false;
   const total = Object.keys(session.room.getPeers()).length + 1;
   const key = session.networkIssue && total === 1 ? 'networkIssue' : total === 1 ? 'waiting' : 'online';
   byId('presence').textContent = t(key).replace('{count}', String(total));
@@ -139,15 +168,22 @@ function renderLanguage() {
   byId('send-status').textContent = t(sendStatus);
   renderAttachmentStatus();
   renderPastedImage();
+  renderDirect();
   renderPresence();
   messages.forEach(renderMessage);
+  for (const author of messageList.querySelectorAll('[data-private-author]')) {
+    author.setAttribute('aria-label', t('directMessageUser').replace('{name}', author.dataset.privateAuthor));
+  }
 }
 
 function showStatus(status) {
   joinStatus = status;
   renderJoinStatus();
   reconnect.hidden = status !== 'joinFailed' || new URLSearchParams(location.hash.slice(1)).has('offline');
-  byId('welcome').hidden = false;
+  hudRetry.hidden = !embeddedViewer || !['accessDenied', 'accessExpired', 'joinFailed'].includes(status);
+  const welcome = byId('welcome');
+  welcome.hidden = false;
+  welcome.dataset.loading = String(status === 'joining' || status === 'browserTestChecking');
   byId('chat').hidden = true;
 }
 
@@ -164,21 +200,32 @@ function accessStatus(error, code) {
 }
 
 function queueRoom(next) {
+  if (sameRoom(requestedRoom, next)) return;
   requestedRoom = next;
-  pendingRoom = pendingRoom.then(syncRoom).catch((error) => {
+  session?.attachmentUpload?.abort();
+  renderPresence();
+  pendingRoom = pendingRoom.then(() => syncRoom(next)).catch((error) => {
     console.warn(error.message);
-    showStatus(browserTest ? 'browserTestFailed' : 'joinFailed');
+    if (requestedRoom !== next) return;
+    requestedRoom = undefined;
+    if (directContext?.peer) {
+      directContext.connectionStatus = 'directUnavailable';
+      renderPresence();
+    } else {
+      showStatus(browserTest ? 'browserTestFailed' : 'joinFailed');
+    }
   });
 }
 
-async function syncRoom() {
-  const next = requestedRoom;
-  if (session?.key === next?.key && session?.name === next?.name) return;
+async function syncRoom(next) {
+  if (requestedRoom !== next) return;
+  if (sameRoom(session, next)) {
+    renderPresence();
+    return;
+  }
   const old = session;
   session = undefined;
-  sendButton.disabled = true;
-  attachmentButton.disabled = true;
-  messageInput.readOnly = false;
+  renderPresence();
   if (old) {
     old.attachmentUpload?.abort();
     clearAttachments();
@@ -190,7 +237,7 @@ async function syncRoom() {
   const rtc = await import('./vendor/rtc.js');
   if (requestedRoom !== next) return;
   const room = rtc.joinRoom({
-    appId: 'sl-chat-hud-v2',
+    appId: next.peer ? 'sl-chat-hud-direct-v1' : 'sl-chat-hud-v2',
     password: next.key.slice(32),
     maxReceiveBytes: 2 * audioLimit,
   }, next.key.slice(0, 32));
@@ -198,18 +245,20 @@ async function syncRoom() {
   const attachmentChannel = room.makeAction('hud-media-v1', { kind: 'request' });
   const joined = { ...next, room, channel, attachmentChannel, networkIssue: false, sending: false };
   session = joined;
+  messageInput.readOnly = false;
+  const isPeer = (name) => !joined.peer || normalizeMember(name) === joined.peer;
   channel.onReceive(({ byteLength }) => byteLength <= 4096);
   channel.onMessage((value) => {
-    if (session === joined && validMessage(value)) addMessage(value, false);
+    if (isCurrent(joined) && validMessage(value) && isPeer(value.name)) addMessage(value, false);
   });
   attachmentChannel.onReceive(({ byteLength, kind, metadata }) => {
-    if (session !== joined || requestedRoom?.key !== joined.key) return false;
+    if (!isCurrent(joined)) return false;
     if (kind === 'response') return byteLength <= 16;
-    return kind === 'request' && validAttachment(metadata, byteLength);
+    return kind === 'request' && validAttachment(metadata, byteLength) && isPeer(metadata.name);
   });
   attachmentChannel.onRequest((bytes, { metadata }) => {
-    if (session !== joined || requestedRoom?.key !== joined.key
-      || !(bytes instanceof Uint8Array) || !validAttachment(metadata, bytes.byteLength)
+    if (!isCurrent(joined) || !(bytes instanceof Uint8Array) || !validAttachment(metadata, bytes.byteLength)
+      || !isPeer(metadata.name)
       || !matchesMedia(bytes, metadata.mime)) return false;
     addAttachment(metadata, bytes, false);
     return true;
@@ -220,7 +269,7 @@ async function syncRoom() {
   });
   room.onPeerLeave(renderPresence);
   room.onError(() => {
-    if (session !== joined) return;
+    if (!isCurrent(joined)) return;
     joined.networkIssue = true;
     renderPresence();
   });
@@ -234,9 +283,13 @@ function stopAccess(status) {
   unsubscribe?.();
   unsubscribe = undefined;
   clearTimeout(expiryTimer);
+  clearDirectContext();
   queueRoom(undefined);
-  attachmentButton.disabled = true;
-  session?.attachmentUpload?.abort();
+  clearConversation();
+  showStatus(status);
+}
+
+function clearConversation() {
   clearAttachments();
   clearPastedImage();
   setAttachmentStatus('');
@@ -247,17 +300,249 @@ function stopAccess(status) {
   messageInput.value = '';
   sendStatus = '';
   byId('send-status').textContent = '';
-  showStatus(status);
 }
 
-function applyRoom(config, name) {
+function applyRoom(config, service, name) {
   if (!config || !roomKeyPattern.test(config.key)) {
+    clearDirectContext();
     queueRoom(undefined);
+    clearConversation();
     showStatus('roomPending');
     return;
   }
   renderTheme(config.theme);
-  queueRoom({ key: config.key, name });
+  const context = attachDirectContext(service, name);
+  if (context.groupKey !== config.key) {
+    context.groupKey = config.key;
+    updateConversation(context);
+  }
+  renderDirect();
+}
+
+function attachDirectContext(service, name) {
+  if (directContext?.service === service && directContext.name === name) return directContext;
+  if (directContext) {
+    queueRoom(undefined);
+    clearConversation();
+  }
+  clearDirectContext();
+  const context = {
+    service, name, self: normalizeMember(name), peer: '', contacts: new Map(), feedback: '', connectionStatus: '',
+  };
+  directContext = context;
+  context.stop = watchDirectContacts(service, context.self, (values) => {
+    if (directContext !== context) return;
+    const peers = new Set(Object.entries(values ?? {})
+      .filter(([key, present]) => present === true && key !== context.self && normalizeMember(memberName(key)) === key)
+      .map(([key]) => key));
+    for (const [key, contact] of context.contacts) {
+      if (peers.has(key)) continue;
+      contact.stop?.();
+      context.contacts.delete(key);
+    }
+    for (const key of peers) {
+      if (context.contacts.has(key)) continue;
+      const contact = {};
+      context.contacts.set(key, contact);
+      const onRoom = (room) => {
+        if (directContext !== context || context.contacts.get(key) !== contact) return;
+        contact.room = room;
+        if (context.waitingPeer === key && room?.status === 'declined') context.waitingPeer = '';
+        if (directDialog.open && context.waitingPeer === key && room?.status === 'accepted') {
+          chooseConversation(context, key);
+        } else if (context.peer === key) {
+          updateConversation(context);
+        }
+        renderDirect();
+      };
+      contact.stop = watchDirectRoom(service, context.self, key, onRoom, () => onRoom(null));
+    }
+    if (context.peer && !peers.has(context.peer)) updateConversation(context);
+    renderDirect();
+  }, () => {
+    if (directContext !== context) return;
+    for (const contact of context.contacts.values()) contact.stop?.();
+    context.contacts.clear();
+    context.feedback = 'directUnavailable';
+    if (context.peer) updateConversation(context);
+    renderDirect();
+  });
+  return context;
+}
+
+function clearDirectContext() {
+  const context = directContext;
+  directContext = undefined;
+  context?.stop?.();
+  context?.contacts.forEach((contact) => contact.stop?.());
+  if (directDialog.open) directDialog.close();
+  directMember.value = '';
+  renderDirect();
+}
+
+function updateConversation(context) {
+  const { peer, name, groupKey } = context;
+  if (!peer) {
+    context.route = undefined;
+    context.connectionStatus = '';
+    queueRoom({ key: groupKey, name, peer });
+    return;
+  }
+  const direct = context.contacts.get(peer)?.room;
+  if (direct?.status !== 'accepted' || !roomKeyPattern.test(direct.key)) {
+    context.route = undefined;
+    context.connectionStatus = 'directUnavailable';
+    queueRoom(undefined);
+    clearConversation();
+    renderPresence();
+    return;
+  }
+  const route = `${peer}|${groupKey}|${direct.key}`;
+  if (context.route === route) return;
+  context.route = route;
+  context.connectionStatus = 'directOpening';
+  queueRoom(undefined);
+  renderPresence();
+  directTransportKey(groupKey, direct.key).then((key) => {
+    if (directContext !== context || context.route !== route) return;
+    queueRoom({ key, name, peer });
+  }).catch(() => {
+    if (directContext !== context || context.route !== route) return;
+    context.route = undefined;
+    context.connectionStatus = 'directUnavailable';
+    renderPresence();
+  });
+}
+
+function chooseConversation(context, peer = '') {
+  if (directContext !== context || !context.groupKey || (peer && context.contacts.get(peer)?.room?.status !== 'accepted')) return;
+  context.waitingPeer = '';
+  if (context.peer !== peer) {
+    context.peer = peer;
+    queueRoom(undefined);
+    clearConversation();
+  } else if (!isCurrent(session)) {
+    context.route = undefined;
+  }
+  updateConversation(context);
+  if (directDialog.open) directDialog.close();
+  renderDirect();
+}
+
+function renderDirect() {
+  const context = directContext;
+  const peer = context?.peer;
+  roomSwitch.hidden = !context?.groupKey;
+  roomTarget.textContent = peer ? t('roomPrivateWith').replace('{name}', memberName(peer)) : t('roomGroup');
+  roomSwitch.classList.toggle('is-private', Boolean(peer));
+  groupOpen.setAttribute('aria-pressed', String(!peer));
+  const known = context ? [...context.contacts.entries()].filter(([, contact]) => contact.room) : [];
+  const pending = known.filter(([, contact]) => contact.room.status === 'pending' && contact.room.from !== context.self).length;
+  directOpen.dataset.count = pending ? String(pending) : '';
+  directStatus.textContent = t(context?.feedback || (known.length ? '' : 'directNoContacts'));
+  directForm.querySelector('button[type="submit"]').disabled = Boolean(context?.submitting);
+  if (!directDialog.open) return;
+  // Preserve the typed address while the list updates in the background.
+  directContacts.replaceChildren(...known.map(([other, contact]) => directContactItem(context, other, contact.room)));
+}
+
+function directContactItem(context, peer, room) {
+  const li = document.createElement('li');
+  const name = document.createElement('strong');
+  const status = document.createElement('span');
+  const actions = document.createElement('div');
+  li.className = 'direct-contact';
+  name.textContent = memberName(peer);
+  status.className = 'direct-contact-status';
+  actions.className = 'direct-contact-actions';
+  const button = (label, select) => {
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.textContent = t(label);
+    action.disabled = Boolean(context.submitting);
+    action.addEventListener('click', select);
+    actions.append(action);
+  };
+  if (room.status === 'accepted') {
+    button('directOpen', () => chooseConversation(context, peer));
+  } else if (room.status === 'pending' && room.from !== context.self) {
+    status.textContent = t('directIncoming');
+    button('directAccept', () => { void answerDirect(context, peer, room, 'accepted'); });
+    button('directDecline', () => { void answerDirect(context, peer, room, 'declined'); });
+  } else {
+    status.textContent = t(room.status === 'declined' ? 'directDeclined' : 'directPending');
+  }
+  li.append(name, status, actions);
+  return li;
+}
+
+function openDirectDialog(name = '') {
+  if (!directContext?.groupKey) return;
+  directContext.feedback = '';
+  directContext.waitingPeer = '';
+  if (name) directMember.value = name;
+  if (!directDialog.open) directDialog.showModal();
+  renderDirect();
+  directMember.focus();
+}
+
+async function runDirectAction(context, perform) {
+  if (directContext !== context || context.submitting) return;
+  context.submitting = true;
+  context.feedback = '';
+  renderDirect();
+  try {
+    await perform();
+  } catch {
+    if (directContext === context) context.feedback = 'directFailed';
+  } finally {
+    if (directContext === context) {
+      context.submitting = false;
+      renderDirect();
+    }
+  }
+}
+
+async function answerDirect(context, peer, original, status) {
+  await runDirectAction(context, async () => {
+    const next = await respondDirect(context.service, context.self, peer, original, status);
+    if (directContext !== context) return;
+    const contact = context.contacts.get(peer);
+    if (!contact) return;
+    contact.room = next;
+    if (status === 'accepted') chooseConversation(context, peer);
+  });
+}
+
+async function handleDirectInvite(event) {
+  event.preventDefault();
+  const context = directContext;
+  if (!context) return;
+  const peer = normalizeMember(directMember.value);
+  if (!peer || peer === context.self) {
+    context.feedback = 'directInvalid';
+    renderDirect();
+    return;
+  }
+  if (context.contacts.get(peer)?.room?.status === 'accepted') {
+    chooseConversation(context, peer);
+    return;
+  }
+  await runDirectAction(context, async () => {
+    context.waitingPeer = peer;
+    const room = await inviteDirect(context.service, context.self, peer).catch((error) => {
+      context.waitingPeer = '';
+      throw error;
+    });
+    if (directContext !== context || context.peer === peer) return;
+    if (room?.status === 'accepted' && context.waitingPeer === peer
+      && context.contacts.get(peer)?.room?.status === 'accepted' && directDialog.open) {
+      chooseConversation(context, peer);
+      return;
+    }
+    directMember.value = '';
+    context.feedback = room?.from && room.from !== context.self ? 'directIncoming' : 'directInvited';
+  });
 }
 
 async function connectBrowserTest() {
@@ -287,7 +572,7 @@ async function connectBrowserTest() {
         return;
       }
       unsubscribe ??= service.watch('room', (config) => {
-        if (approved) applyRoom(config, 'armani.oller');
+        if (approved) applyRoom(config, service, 'armani.oller');
       }, () => stopAccess('browserTestFailed'));
     }, () => {
       approved = false;
@@ -342,8 +627,11 @@ async function connectHud() {
     expiryTimer = setTimeout(() => stopAccess('accessExpired'), identity.expiresAt - Date.now());
     unsubscribe = service.watch('room', (config) => {
       if (attempt !== accessAttempt) return;
-      if (code && location.hash === accessHash) history.replaceState(null, '', location.pathname + location.search);
-      applyRoom(config, identity.name);
+      if (code && location.hash === accessHash && config && roomKeyPattern.test(config.key)) {
+        history.replaceState(null, '', location.pathname + location.search);
+        void service.set(`grants/${code}/ready`, true).catch(() => {});
+      }
+      applyRoom(config, service, identity.name);
     }, () => {
       if (attempt === accessAttempt) stopAccess('notApproved');
     });
@@ -407,7 +695,7 @@ function matchesMedia(bytes, mime) {
 
 async function sendAttachment(file) {
   const active = session;
-  if (!file || !active || attachmentButton.disabled) return;
+  if (!file || !isCurrent(active) || attachmentButton.disabled) return;
   const extension = filenameExtension(file.name);
   const mime = mediaTypes.get(extension);
   if (!mime || file.size === 0) return setAttachmentStatus('attachmentInvalid');
@@ -423,7 +711,7 @@ async function sendAttachment(file) {
   setAttachmentStatus('attachmentSending');
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (session !== active || controller.signal.aborted) return;
+    if (!isCurrent(active) || controller.signal.aborted) return;
     if (!matchesMedia(bytes, mime)) return setAttachmentStatus('attachmentInvalid');
     const targets = Object.keys(active.room.getPeers());
     if (!targets.length) return setAttachmentStatus('attachmentSendFailed');
@@ -431,22 +719,22 @@ async function sendAttachment(file) {
     const results = await active.attachmentChannel.requestMany(bytes, {
       targets, metadata, signal: controller.signal, timeoutMs: isAudio ? 180000 : 60000,
       onProgress: (progress, { peerId }) => {
-        if (session !== active || controller.signal.aborted || !progressByPeer.has(peerId)) return;
+        if (!isCurrent(active) || controller.signal.aborted || !progressByPeer.has(peerId)) return;
         progressByPeer.set(peerId, progress);
         const completed = Array.from(progressByPeer.values()).reduce((sum, value) => sum + value, 0);
         setAttachmentStatus('attachmentSending', Math.min(99, Math.floor(100 * completed / targets.length)));
       },
     });
-    if (session !== active || controller.signal.aborted) return;
+    if (!isCurrent(active) || controller.signal.aborted) return;
     const delivered = results.filter((result) => result.status === 'fulfilled' && result.value === true).length;
     if (!delivered) return setAttachmentStatus('attachmentSendFailed');
     addAttachment(metadata, bytes, true);
     setAttachmentStatus(delivered < targets.length ? 'attachmentPartial' : '');
     return true;
   } catch {
-    if (session === active && !controller.signal.aborted) setAttachmentStatus('attachmentSendFailed');
+    if (isCurrent(active) && !controller.signal.aborted) setAttachmentStatus('attachmentSendFailed');
   } finally {
-    if (session === active) {
+    if (isCurrent(active)) {
       active.attachmentUpload = undefined;
       renderPresence();
     }
@@ -485,7 +773,7 @@ function stagePastedImage(blob, mime = blob.type) {
 }
 
 function handlePastedImage(event) {
-  if (!session || helpDialog.open || attachmentViewer.open) return;
+  if (!isCurrent(session) || directDialog.open || helpDialog.open || attachmentViewer.open) return;
   const clipboard = event.clipboardData;
   if (!clipboard) return;
   const item = Array.from(clipboard.items).find((entry) => entry.kind === 'file' && clipboardTypes.has(entry.type));
@@ -497,21 +785,21 @@ function handlePastedImage(event) {
 
 async function readClipboardImage() {
   const active = session;
-  if (!active || pasteImage.disabled) return;
+  if (!isCurrent(active) || pasteImage.disabled) return;
   pasteImage.disabled = true;
   try {
     const items = await navigator.clipboard.read();
-    if (session !== active) return;
+    if (!isCurrent(active)) return;
     for (const item of items) {
       const mime = item.types.find((type) => clipboardTypes.has(type));
       if (!mime) continue;
       const blob = await item.getType(mime);
-      if (session === active) stagePastedImage(blob, mime);
+      if (isCurrent(active)) stagePastedImage(blob, mime);
       return;
     }
     setAttachmentStatus('pasteImageEmpty');
   } catch {
-    if (session === active) setAttachmentStatus('pasteImageUnavailable');
+    if (isCurrent(active)) setAttachmentStatus('pasteImageUnavailable');
   } finally {
     pasteImage.disabled = false;
   }
@@ -521,7 +809,7 @@ async function sendMessage(event) {
   event.preventDefault();
   const active = session;
   const text = messageInput.value.trim();
-  if (!active || sendButton.disabled || !text) return;
+  if (!isCurrent(active) || sendButton.disabled || !text) return;
   const value = { name: active.name, text, language: writingLanguage.value };
   sendStatus = '';
   byId('send-status').textContent = '';
@@ -530,16 +818,16 @@ async function sendMessage(event) {
   renderPresence();
   try {
     await active.channel.send(value);
-    if (session !== active) return;
+    if (!isCurrent(active)) return;
     messageInput.value = '';
     addMessage(value, true);
   } catch (error) {
     console.warn(error);
-    if (session !== active) return;
+    if (!isCurrent(active)) return;
     sendStatus = 'sendFailed';
     byId('send-status').textContent = t(sendStatus);
   } finally {
-    if (session === active) {
+    if (isCurrent(active)) {
       active.sending = false;
       messageInput.readOnly = false;
       renderPresence();
@@ -571,10 +859,19 @@ function addMessage(value, own) {
 
 function createMessageElement(name, own) {
   const element = document.createElement('article');
-  const header = document.createElement('p');
+  const member = normalizeMember(name);
+  const offerPrivate = !own && !session?.peer && member && member !== directContext?.self;
+  const header = document.createElement(offerPrivate ? 'button' : 'p');
   element.className = own ? 'message own' : 'message';
   header.className = 'message-meta';
   header.textContent = name;
+  if (offerPrivate) {
+    header.type = 'button';
+    header.classList.add('message-author');
+    header.dataset.privateAuthor = name;
+    header.setAttribute('aria-label', t('directMessageUser').replace('{name}', name));
+    header.addEventListener('click', () => openDirectDialog(name));
+  }
   element.append(header);
   return element;
 }
@@ -811,12 +1108,20 @@ readLanguage.addEventListener('change', () => {
   scrollToLatest();
 });
 byId('compose').addEventListener('submit', sendMessage);
-attachmentButton.addEventListener('click', () => attachmentInput.click());
+attachmentButton.addEventListener('click', () => {
+  if (!isCurrent(session)) return;
+  pickerSession = session;
+  attachmentInput.click();
+});
 attachmentInput.addEventListener('change', () => {
   const file = attachmentInput.files[0];
+  const target = pickerSession;
+  pickerSession = undefined;
   attachmentInput.value = '';
+  if (target && !isCurrent(target)) return;
   void sendAttachment(file);
 });
+attachmentInput.addEventListener('cancel', () => { pickerSession = undefined; });
 document.addEventListener('paste', handlePastedImage);
 if (typeof navigator.clipboard?.read === 'function') {
   pasteImage.hidden = false;
@@ -838,6 +1143,15 @@ attachmentViewer.addEventListener('close', () => {
   viewedAttachment = undefined;
 });
 reconnect.addEventListener('click', () => { void connectHud(); });
+hudRetry.href = 'secondlife:///app/chat/578931427/hud-refresh-v9';
+groupOpen.addEventListener('click', () => { if (directContext) chooseConversation(directContext); });
+directOpen.addEventListener('click', () => openDirectDialog());
+directForm.addEventListener('submit', (event) => { void handleDirectInvite(event); });
+byId('direct-close').addEventListener('click', () => directDialog.close());
+directDialog.addEventListener('close', () => {
+  if (directContext) directContext.waitingPeer = '';
+  if (!roomSwitch.hidden) directOpen.focus();
+});
 helpOpen.addEventListener('click', () => helpDialog.showModal());
 byId('help-close').addEventListener('click', () => helpDialog.close());
 helpDialog.addEventListener('close', () => helpOpen.focus());

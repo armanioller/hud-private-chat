@@ -4,16 +4,23 @@ string DATABASE_URL = ""; // Sem barra final.
 string API_KEY = "";
 string HUD_EMAIL = "";
 string HUD_PASSWORD = "";
+string STARTUP_TEXTURE = ""; // UUID opcional da capa na face do chat.
 integer MEDIA_FACE = 4;
 integer THEME_INTERVAL = 3;
 integer GRANT_INTERVAL = 14400;
+integer STARTUP_PROBE_DELAY = 15;
+integer RECONNECT_CHANNEL = 578931427;
+string RECONNECT_COMMAND = "hud-refresh-v9";
+integer RECONNECT_INTERVAL = 10;
 string BAR_COLOR_KEY = "chatHud.barColor";
 string DEFAULT_ACCENT = "#cef477";
 
 key loginRequest = NULL_KEY;
 key grantRequest = NULL_KEY;
 key themeRequest = NULL_KEY;
+key readyRequest = NULL_KEY;
 string pendingCode;
+string probeCode;
 string authToken;
 key avatar;
 integer approved;
@@ -22,17 +29,27 @@ integer grantAt;
 integer themeAt;
 integer retryAt;
 integer readingAccent;
+integer probeFirstGrant;
+integer probeAt;
+integer reconnectListen;
+integer reconnectAt;
 
 preparePanelTexture()
 {
     integer sides = llGetNumberOfSides();
+    integer hasCover = FALSE;
+    if ((key)STARTUP_TEXTURE) hasCover = TRUE;
     list rules = [];
     integer face;
     for (face = 0; face < sides; ++face)
     {
         list appearance = llGetLinkPrimitiveParams(LINK_THIS, [PRIM_TEXTURE, face]);
-        if (llList2String(appearance, 0) == TEXTURE_PLYWOOD)
-            rules += [PRIM_TEXTURE, face, TEXTURE_BLANK, llList2Vector(appearance, 1),
+        string current = llList2String(appearance, 0);
+        string texture = current;
+        if (face == MEDIA_FACE && hasCover) texture = STARTUP_TEXTURE;
+        else if (current == TEXTURE_PLYWOOD) texture = TEXTURE_BLANK;
+        if (texture != current)
+            rules += [PRIM_TEXTURE, face, texture, llList2Vector(appearance, 1),
                 llList2Vector(appearance, 2), llList2Float(appearance, 3)];
     }
     if (llGetListLength(rules)) llSetLinkPrimitiveParamsFast(LINK_THIS, rules);
@@ -46,9 +63,11 @@ showChat(string fragment)
         return;
     }
 
+    // A navegação precisa mudar antes do #, inclusive quando o viewer reaproveita a página.
+    string url = SITE_URL + "?v=9&instance=" + (string)llGenerateKey() + fragment;
     integer result = llSetPrimMediaParams(MEDIA_FACE, [
         PRIM_MEDIA_HOME_URL, SITE_URL,
-        PRIM_MEDIA_CURRENT_URL, SITE_URL + "?v=8" + fragment,
+        PRIM_MEDIA_CURRENT_URL, url,
         PRIM_MEDIA_AUTO_PLAY, TRUE,
         PRIM_MEDIA_AUTO_SCALE, TRUE,
         PRIM_MEDIA_AUTO_ZOOM, FALSE,
@@ -75,10 +94,12 @@ requestColor(string field)
 
 poll()
 {
-    if (!llGetAttached() || loginRequest != NULL_KEY || grantRequest != NULL_KEY || themeRequest != NULL_KEY) return;
+    if (!llGetAttached() || avatar != llGetOwner()) return;
+    if (loginRequest != NULL_KEY || grantRequest != NULL_KEY || themeRequest != NULL_KEY || readyRequest != NULL_KEY) return;
     integer now = llGetUnixTime();
     integer needsGrant = now >= grantAt;
-    if (now < retryAt || (!needsGrant && (!approved || now < themeAt))) return;
+    integer needsProbe = probeCode != "" && now >= probeAt;
+    if (now < retryAt || (!needsGrant && !needsProbe && (!approved || now < themeAt))) return;
     if (authToken == "" || now >= tokenUntil)
     {
         string credentials = llList2Json(JSON_OBJECT, ["email", HUD_EMAIL, "password", HUD_PASSWORD]);
@@ -91,6 +112,13 @@ poll()
 
     if (!needsGrant)
     {
+        if (needsProbe)
+        {
+            readyRequest = llHTTPRequest(DATABASE_URL + "/privateChatHud/grants/" + probeCode + "/ready.json?auth=" + llEscapeURL(authToken),
+                [HTTP_METHOD, "GET"], "");
+            probeCode = "";
+            return;
+        }
         themeAt = now + THEME_INTERVAL;
         readingAccent = FALSE;
         requestColor("barColor");
@@ -112,18 +140,35 @@ poll()
     if (grantRequest == NULL_KEY) retryAt = now + 15;
 }
 
-start()
+stop()
 {
     llSetTimerEvent(0.0);
+    if (reconnectListen) llListenRemove(reconnectListen);
+    reconnectListen = 0;
     loginRequest = NULL_KEY;
     grantRequest = NULL_KEY;
     themeRequest = NULL_KEY;
+    readyRequest = NULL_KEY;
+    pendingCode = "";
+    probeCode = "";
     authToken = "";
+    avatar = NULL_KEY;
     approved = FALSE;
     grantAt = 0;
     themeAt = 0;
     retryAt = 0;
-    if (!llGetAttached()) return;
+    reconnectAt = 0;
+}
+
+start()
+{
+    if (!llGetAttached())
+    {
+        stop();
+        return;
+    }
+    if (avatar == llGetOwner()) return;
+    stop();
     preparePanelTexture();
     if (API_KEY == "" || DATABASE_URL == "" || HUD_EMAIL == "" || HUD_PASSWORD == "")
     {
@@ -131,7 +176,25 @@ start()
         return;
     }
     avatar = llGetOwner();
+    probeFirstGrant = TRUE;
+    reconnectListen = llListen(RECONNECT_CHANNEL, "", avatar, RECONNECT_COMMAND);
     llSetTimerEvent(1.0);
+    poll();
+}
+
+reconnect()
+{
+    integer now = llGetUnixTime();
+    if (!llGetAttached() || avatar != llGetOwner() || now < reconnectAt) return;
+    if (loginRequest != NULL_KEY || grantRequest != NULL_KEY) return;
+    reconnectAt = now + RECONNECT_INTERVAL;
+    // Explicit retry supersedes work from the old page.
+    probeFirstGrant = FALSE;
+    probeCode = "";
+    readyRequest = NULL_KEY;
+    themeRequest = NULL_KEY;
+    retryAt = 0;
+    grantAt = 0;
     poll();
 }
 
@@ -149,15 +212,14 @@ default
         }
         if (!approved)
         {
-            grantAt = 0;
-            poll();
+            reconnect();
         }
     }
 
     attach(key id)
     {
         if (id != NULL_KEY) start();
-        else llSetTimerEvent(0.0);
+        else stop();
     }
 
     changed(integer flags)
@@ -166,6 +228,11 @@ default
     }
 
     timer() { poll(); }
+
+    listen(integer channel, string name, key id, string message)
+    {
+        if (channel == RECONNECT_CHANNEL && id == llGetOwner() && message == RECONNECT_COMMAND) reconnect();
+    }
 
     http_response(key request, integer status, list metadata, string body)
     {
@@ -192,6 +259,12 @@ default
             {
                 approved = TRUE;
                 grantAt = now + GRANT_INTERVAL;
+                if (probeFirstGrant)
+                {
+                    probeFirstGrant = FALSE;
+                    probeCode = pendingCode;
+                    probeAt = now + STARTUP_PROBE_DELAY;
+                }
                 showChat("#hud=" + pendingCode);
                 poll();
             }
@@ -207,6 +280,12 @@ default
                 if (!approved) showChat("#offline");
             }
             pendingCode = "";
+        }
+        else if (request == readyRequest)
+        {
+            readyRequest = NULL_KEY;
+            if (status == 200 && (body == "null" || body == "false")) grantAt = 0;
+            poll();
         }
         else if (request == themeRequest)
         {

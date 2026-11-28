@@ -29,7 +29,7 @@
       "grants": {
         "$code": {
           ".read": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && data.child('claimedBy').val() === auth.uid && data.child('issuedAt').val() >= (now / 1000) - 180",
-          ".write": "auth != null && root.child('privateChatHud').child('hudIssuers').child(auth.uid).val() === true && !data.exists() && newData.exists() && !newData.child('claimedBy').exists() && newData.child('memberKey').isString() && root.child('privateChatHud').child('members').child(newData.child('memberKey').val()).exists()",
+          ".write": "auth != null && root.child('privateChatHud').child('hudIssuers').child(auth.uid).val() === true && !data.exists() && newData.exists() && !newData.child('claimedBy').exists() && !newData.child('ready').exists() && newData.child('memberKey').isString() && root.child('privateChatHud').child('members').child(newData.child('memberKey').val()).exists()",
           ".validate": "$code.matches(/^[a-f0-9-]{36}$/) && newData.hasChildren(['memberKey', 'avatar', 'issuedAt'])",
           "memberKey": {
             ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_~-]{1,63}$/)"
@@ -43,6 +43,11 @@
           "claimedBy": {
             ".write": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && newData.val() === auth.uid && (!data.exists() || data.val() === auth.uid) && root.child('privateChatHud').child('grants').child($code).child('issuedAt').val() >= (now / 1000) - 180 && root.child('privateChatHud').child('members').child(root.child('privateChatHud').child('grants').child($code).child('memberKey').val()).exists()",
             ".validate": "newData.isString()"
+          },
+          "ready": {
+            ".read": "auth != null && root.child('privateChatHud').child('hudIssuers').child(auth.uid).val() === true",
+            ".write": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && data.parent().child('claimedBy').val() === auth.uid && data.parent().child('issuedAt').val() >= (now / 1000) - 180 && root.child('privateChatHud').child('sessions').child(auth.uid).child('grant').val() === $code && root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val() === data.parent().child('memberKey').val() && root.child('privateChatHud').child('members').child(data.parent().child('memberKey').val()).exists() && newData.val() === true",
+            ".validate": "newData.val() === true"
           },
           "$other": {
             ".validate": false
@@ -65,6 +70,36 @@
           },
           "$other": {
             ".validate": false
+          }
+        }
+      },
+      "directContacts": {
+        "$member": {
+          ".read": "auth != null && root.child('privateChatHud').child('members').child($member).exists() && ((root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val() === $member && root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && auth.token.firebase.sign_in_provider === 'anonymous') || ($member === 'armani~oller' && auth.token.email === 'armanioller@gmail.com' && auth.token.firebase.sign_in_provider === 'password' && root.child('privateChatHud').child('admins').child(auth.uid).val() === true))",
+          "$peer": {
+            ".write": "auth != null && $member !== $peer && root.child('privateChatHud').child('members').child($member).exists() && root.child('privateChatHud').child('members').child($peer).exists() && (((root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val() === $member && root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && auth.token.firebase.sign_in_provider === 'anonymous') || ($member === 'armani~oller' && auth.token.email === 'armanioller@gmail.com' && auth.token.firebase.sign_in_provider === 'password' && root.child('privateChatHud').child('admins').child(auth.uid).val() === true)) || ((root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val() === $peer && root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && auth.token.firebase.sign_in_provider === 'anonymous') || ($peer === 'armani~oller' && auth.token.email === 'armanioller@gmail.com' && auth.token.firebase.sign_in_provider === 'password' && root.child('privateChatHud').child('admins').child(auth.uid).val() === true))) && newData.val() === true",
+            ".validate": "(newData.parent().parent().parent().child('directRooms').child($member).child($peer).exists() || newData.parent().parent().parent().child('directRooms').child($peer).child($member).exists())"
+          }
+        }
+      },
+      "directRooms": {
+        "$first": {
+          "$second": {
+            ".read": "auth != null && $first < $second && root.child('privateChatHud').child('members').child($first).exists() && root.child('privateChatHud').child('members').child($second).exists() && (((root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val() === $first && root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && auth.token.firebase.sign_in_provider === 'anonymous') || ($first === 'armani~oller' && auth.token.email === 'armanioller@gmail.com' && auth.token.firebase.sign_in_provider === 'password' && root.child('privateChatHud').child('admins').child(auth.uid).val() === true)) || ((root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val() === $second && root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && auth.token.firebase.sign_in_provider === 'anonymous') || ($second === 'armani~oller' && auth.token.email === 'armanioller@gmail.com' && auth.token.firebase.sign_in_provider === 'password' && root.child('privateChatHud').child('admins').child(auth.uid).val() === true)))",
+            ".write": "auth != null && $first < $second && root.child('privateChatHud').child('members').child($first).exists() && root.child('privateChatHud').child('members').child($second).exists() && (((root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val() === $first && root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && auth.token.firebase.sign_in_provider === 'anonymous') || ($first === 'armani~oller' && auth.token.email === 'armanioller@gmail.com' && auth.token.firebase.sign_in_provider === 'password' && root.child('privateChatHud').child('admins').child(auth.uid).val() === true)) || ((root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val() === $second && root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && auth.token.firebase.sign_in_provider === 'anonymous') || ($second === 'armani~oller' && auth.token.email === 'armanioller@gmail.com' && auth.token.firebase.sign_in_provider === 'password' && root.child('privateChatHud').child('admins').child(auth.uid).val() === true))) && newData.exists() && (((!data.exists() || data.child('status').val() === 'declined') && newData.child('status').val() === 'pending' && newData.child('key').val() !== data.child('key').val() && ((newData.child('from').val() === $first && ((root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val() === $first && root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && auth.token.firebase.sign_in_provider === 'anonymous') || ($first === 'armani~oller' && auth.token.email === 'armanioller@gmail.com' && auth.token.firebase.sign_in_provider === 'password' && root.child('privateChatHud').child('admins').child(auth.uid).val() === true))) || (newData.child('from').val() === $second && ((root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val() === $second && root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && auth.token.firebase.sign_in_provider === 'anonymous') || ($second === 'armani~oller' && auth.token.email === 'armanioller@gmail.com' && auth.token.firebase.sign_in_provider === 'password' && root.child('privateChatHud').child('admins').child(auth.uid).val() === true))))) || (data.child('status').val() === 'pending' && (newData.child('status').val() === 'accepted' || newData.child('status').val() === 'declined') && newData.child('from').val() === data.child('from').val() && newData.child('key').val() === data.child('key').val() && ((data.child('from').val() === $first && ((root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val() === $second && root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && auth.token.firebase.sign_in_provider === 'anonymous') || ($second === 'armani~oller' && auth.token.email === 'armanioller@gmail.com' && auth.token.firebase.sign_in_provider === 'password' && root.child('privateChatHud').child('admins').child(auth.uid).val() === true))) || (data.child('from').val() === $second && ((root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val() === $first && root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && auth.token.firebase.sign_in_provider === 'anonymous') || ($first === 'armani~oller' && auth.token.email === 'armanioller@gmail.com' && auth.token.firebase.sign_in_provider === 'password' && root.child('privateChatHud').child('admins').child(auth.uid).val() === true))))))",
+            ".validate": "newData.hasChildren(['key', 'from', 'status']) && newData.parent().parent().parent().child('directContacts').child($first).child($second).val() === true && newData.parent().parent().parent().child('directContacts').child($second).child($first).val() === true",
+            "key": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)"
+            },
+            "from": {
+              ".validate": "newData.val() === $first || newData.val() === $second"
+            },
+            "status": {
+              ".validate": "newData.val() === 'pending' || newData.val() === 'accepted' || newData.val() === 'declined'"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         }
       },

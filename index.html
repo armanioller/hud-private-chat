@@ -6,15 +6,17 @@
 <meta name="referrer" content="no-referrer">
 <title>Chat HUD · Second Life</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=8">
-<script type="module" src="./app.js?v=8.1"></script>
+<link rel="stylesheet" href="./style.css?v=9">
+<script type="module" src="./app.js?v=9"></script>
 
 <main class="hud">
-  <section id="welcome" class="welcome" aria-labelledby="welcome-title">
+  <section id="welcome" class="welcome" aria-labelledby="welcome-title" data-loading="true">
+    <img class="welcome-cover" src="./hud-cover.png" width="512" height="512" alt="">
     <div class="welcome-content">
       <h2 id="welcome-title" data-text="hudTitle">Open the HUD in Second Life</h2>
-      <p id="join-status" role="status"></p>
+      <p id="join-status" role="status">Checking your avatar…</p>
       <button id="reconnect" class="primary" type="button" data-text="reconnect" hidden>Try reconnecting</button>
+      <a id="hud-retry" class="primary welcome-action" href="secondlife:///app/chat/578931427/hud-refresh-v9" data-text="hudRetry" hidden>Reconnect HUD</a>
       <noscript>Enable JavaScript to use the HUD.</noscript>
     </div>
   </section>
@@ -47,6 +49,11 @@
       <button id="help-open" class="help-button help-open" type="button" aria-haspopup="dialog" aria-controls="help-dialog" data-label="helpOpen" aria-label="Open help">?</button>
     </div>
     <div class="composer-online">
+      <nav id="room-switch" class="room-switch" data-label="roomSwitch" aria-label="Conversation" hidden>
+        <button id="group-open" type="button" data-text="roomGroup" aria-pressed="true">Group</button>
+        <button id="direct-open" type="button" data-text="roomDirect" aria-haspopup="dialog">Private</button>
+        <span id="room-target" class="room-target" role="status"></span>
+      </nav>
       <div class="composer-presence">
         <p id="presence" role="status"></p>
         <p id="avatar-name" class="avatar-name"></p>
@@ -74,6 +81,22 @@
     </div>
   </form>
 
+  <dialog id="direct-dialog" class="direct-dialog" aria-labelledby="direct-title">
+    <header class="direct-header">
+      <h2 id="direct-title" data-text="directTitle">Private chats</h2>
+      <button id="direct-close" class="help-button" type="button" data-label="directClose" aria-label="Close private chats">×</button>
+    </header>
+    <form id="direct-form">
+      <label for="direct-member" data-text="directMember">Second Life username</label>
+      <div class="direct-form-row">
+        <input id="direct-member" type="text" maxlength="63" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+        <button class="primary" type="submit" data-text="directInvite">Invite</button>
+      </div>
+    </form>
+    <p id="direct-status" class="notice" role="status"></p>
+    <ul id="direct-contacts" class="direct-contacts"></ul>
+  </dialog>
+
   <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
     <header class="help-header">
       <h2 id="help-title" data-text="helpTitle">Using the HUD</h2>
@@ -82,7 +105,11 @@
     <div class="help-content">
       <section>
         <h3 data-text="helpStartTitle">Join the chat</h3>
-        <p data-text="helpStartBody">Wear the HUD in Second Life. If your avatar is approved, the chat opens automatically. If access expires, detach and wear the HUD again.</p>
+        <p data-text="helpStartBody">Wear the HUD in Second Life. The chat opens automatically for approved avatars. Use Reconnect HUD if the invitation expires.</p>
+      </section>
+      <section>
+        <h3 data-text="helpDirectTitle">Talk privately</h3>
+        <p data-text="helpDirectBody">Select Private and invite an avatar by username. Once they accept, check the recipient next to the message field before sending. Select Group to return.</p>
       </section>
       <section>
         <h3 data-text="helpReadTitle">Read in your language</h3>
