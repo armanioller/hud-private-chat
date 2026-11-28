@@ -105,19 +105,23 @@ attachmentViewerClose.dataset.label = 'closeAttachment';
 attachmentViewer.append(attachmentViewerClose, attachmentViewerImage);
 document.querySelector('.hud').append(attachmentViewer);
 
-function preference(value) {
+function preference(key, value) {
   try {
-    if (value === undefined) return localStorage.getItem('chat-hud.language');
-    localStorage.setItem('chat-hud.language', value);
+    if (value === undefined) return localStorage.getItem(key);
+    localStorage.setItem(key, value);
   } catch {
     // A viewer may disable local storage.
   }
 }
 
+const readLanguageKey = 'chat-hud.language';
+const writeLanguageKey = 'chat-hud.writing-language';
 const deviceLanguages = (navigator.languages?.length ? navigator.languages : [navigator.language])
   .map((language) => language?.toLowerCase().split('-')[0]);
-readLanguage.value = [preference(), ...deviceLanguages].find((language) => languages.includes(language)) ?? 'en';
-writingLanguage.value = readLanguage.value;
+readLanguage.value = [preference(readLanguageKey), ...deviceLanguages].find((language) => languages.includes(language)) ?? 'en';
+const savedWritingLanguage = preference(writeLanguageKey);
+writingLanguage.value = languages.includes(savedWritingLanguage) ? savedWritingLanguage : readLanguage.value;
+if (savedWritingLanguage !== writingLanguage.value) preference(writeLanguageKey, writingLanguage.value);
 
 function t(key) {
   return copy[readLanguage.value]?.[key] ?? copy.en[key] ?? '';
@@ -1100,15 +1104,14 @@ function renderMessage(message) {
 async function translateMessage(message, target, pending) {
   try {
     if (!translator) {
-      translator = import('./translation.js').then(({ createTranslator }) => createTranslator());
+      translator = import('./translation.js?v=11').then(({ createTranslator }) => createTranslator());
       translator.catch(() => { translator = undefined; });
     }
     const engine = await translator;
     if (!message.element.isConnected) return;
     pending.text = await engine.translate(message.text, message.language, target);
     pending.state = 'ready';
-  } catch (error) {
-    console.warn(error);
+  } catch {
     pending.state = 'failed';
   }
   if (message.element.isConnected && target === readLanguage.value) {
@@ -1127,12 +1130,12 @@ const scrollObserver = new ResizeObserver(scrollToLatest);
 scrollObserver.observe(conversation);
 scrollObserver.observe(messageList);
 readLanguage.addEventListener('change', () => {
-  writingLanguage.value = readLanguage.value;
-  preference(readLanguage.value);
+  preference(readLanguageKey, readLanguage.value);
   messages.forEach((message) => { message.showOriginal = false; });
   renderLanguage();
   scrollToLatest();
 });
+writingLanguage.addEventListener('change', () => { preference(writeLanguageKey, writingLanguage.value); });
 byId('compose').addEventListener('submit', sendMessage);
 attachmentButton.addEventListener('click', () => {
   if (!isCurrent(session)) return;
