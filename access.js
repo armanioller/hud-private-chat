@@ -1,4 +1,4 @@
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig } from './firebase-config.js?v=5';
 
 const grantPattern = /^[a-f0-9-]{36}$/;
 const sessionLifetime = 12 * 60 * 60;
@@ -10,6 +10,13 @@ export function normalizeMember(value) {
 
 export function memberName(key) {
   return key.replaceAll('~', '.');
+}
+
+export async function isBrowserTestOwner(user) {
+  if (!user || !firebaseConfig.browserTestOwnerHash) return false;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(user.uid));
+  const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return hash === firebaseConfig.browserTestOwnerHash;
 }
 
 export async function openFirebase(appName) {

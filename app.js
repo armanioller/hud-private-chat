@@ -1,5 +1,5 @@
-import { copy, languages } from './copy.js?v=4';
-import { authorizeHud, openFirebase } from './access.js?v=4';
+import { copy, languages } from './copy.js?v=5';
+import { authorizeHud, isBrowserTestOwner, openFirebase } from './access.js?v=5';
 import { renderTheme, roomKeyPattern } from './theme.js';
 
 // Trystero uses this API when joining a room. Firestorm still ships CEF 118.
@@ -28,6 +28,10 @@ const sendButton = byId('send');
 const reconnect = byId('reconnect');
 const helpOpen = byId('help-open');
 const helpDialog = byId('help-dialog');
+const browserTestExit = byId('browser-test-exit');
+const embeddedViewer = /\b(?:SecondLife\/|Dullahan:)/i.test(navigator.userAgent);
+const browserTest = !embeddedViewer && new URLSearchParams(location.search).get('teste') === '1';
+const browserTestLogin = './admin/?teste=1';
 let session;
 let joinStatus = 'hudOnly';
 let sendStatus = '';
@@ -86,7 +90,8 @@ function showStatus(status) {
 }
 
 function renderJoinStatus() {
-  byId('welcome-title').textContent = t(joinStatus === 'hudOnly' ? 'hudTitle' : 'connectionTitle');
+  const title = browserTest ? 'browserTestTitle' : joinStatus === 'hudOnly' ? 'hudTitle' : 'connectionTitle';
+  byId('welcome-title').textContent = t(title);
   byId('join-status').textContent = t(joinStatus);
 }
 
@@ -100,7 +105,7 @@ function queueRoom(next) {
   requestedRoom = next;
   pendingRoom = pendingRoom.then(syncRoom).catch((error) => {
     console.warn(error.message);
-    showStatus('joinFailed');
+    showStatus(browserTest ? 'browserTestFailed' : 'joinFailed');
   });
 }
 
@@ -149,14 +154,76 @@ function stopAccess(status) {
   empty.hidden = false;
   messages.length = 0;
   messageInput.value = '';
+  sendStatus = '';
+  byId('send-status').textContent = '';
   showStatus(status);
+}
+
+function applyRoom(config, name) {
+  if (!config || !roomKeyPattern.test(config.key)) {
+    queueRoom(undefined);
+    showStatus('roomPending');
+    return;
+  }
+  renderTheme(config.theme);
+  queueRoom({ key: config.key, name });
+}
+
+async function connectBrowserTest() {
+  showStatus('browserTestChecking');
+  if (!window.isSecureContext || typeof RTCPeerConnection !== 'function') return stopAccess('unsupported');
+  try {
+    const service = await openFirebase('hud-admin');
+    const owner = service.auth.currentUser;
+    if (!await isBrowserTestOwner(owner)) {
+      location.replace(browserTestLogin);
+      return;
+    }
+
+    let approved = false;
+    const stopAuth = service.onAuthChanged((user) => {
+      if (user?.uid === owner.uid) return;
+      approved = false;
+      stopRole();
+      stopAuth();
+      stopAccess('browserTestChecking');
+      location.replace(browserTestLogin);
+    });
+    const stopRole = service.watch(`admins/${owner.uid}`, (allowed) => {
+      approved = allowed === true;
+      if (!approved) {
+        stopAccess('browserTestDenied');
+        return;
+      }
+      unsubscribe ??= service.watch('room', (config) => {
+        if (approved) applyRoom(config, 'armani.oller');
+      }, () => stopAccess('browserTestFailed'));
+    }, () => {
+      approved = false;
+      stopAccess('browserTestFailed');
+    });
+
+    browserTestExit.hidden = false;
+    browserTestExit.addEventListener('click', async () => {
+      browserTestExit.disabled = true;
+      try {
+        await service.signOut();
+      } catch {
+        sendStatus = 'browserTestExitFailed';
+        byId('send-status').textContent = t(sendStatus);
+        browserTestExit.disabled = false;
+      }
+    });
+  } catch {
+    stopAccess('browserTestFailed');
+  }
 }
 
 async function connectHud() {
   const attempt = ++accessAttempt;
   // Firestorm's CEF plugin can expose the Dullahan marker on its own.
   // A recognised browser still needs the grant issued by the attached script.
-  if (!/\b(?:SecondLife\/|Dullahan:)/i.test(navigator.userAgent)) return stopAccess('hudOnly');
+  if (!embeddedViewer) return stopAccess('hudOnly');
   if (!window.isSecureContext || typeof RTCPeerConnection !== 'function') return stopAccess('unsupported');
   const accessHash = location.hash;
   const params = new URLSearchParams(accessHash.slice(1));
@@ -185,13 +252,7 @@ async function connectHud() {
     unsubscribe = service.watch('room', (config) => {
       if (attempt !== accessAttempt) return;
       if (code && location.hash === accessHash) history.replaceState(null, '', location.pathname + location.search);
-      if (!config || !roomKeyPattern.test(config.key)) {
-        queueRoom(undefined);
-        showStatus('roomPending');
-        return;
-      }
-      renderTheme(config.theme);
-      queueRoom({ key: config.key, name: identity.name });
+      applyRoom(config, identity.name);
     }, () => {
       if (attempt === accessAttempt) stopAccess('notApproved');
     });
@@ -327,6 +388,10 @@ reconnect.addEventListener('click', () => { void connectHud(); });
 helpOpen.addEventListener('click', () => helpDialog.showModal());
 byId('help-close').addEventListener('click', () => helpDialog.close());
 helpDialog.addEventListener('close', () => helpOpen.focus());
-window.addEventListener('hashchange', () => { void connectHud(); });
 renderLanguage();
-void connectHud();
+if (browserTest) {
+  void connectBrowserTest();
+} else {
+  window.addEventListener('hashchange', () => { void connectHud(); });
+  void connectHud();
+}

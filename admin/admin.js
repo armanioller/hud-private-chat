@@ -1,4 +1,4 @@
-import { memberName, normalizeMember, openFirebase } from '../access.js';
+import { isBrowserTestOwner, memberName, normalizeMember, openFirebase } from '../access.js?v=5';
 import { defaultTheme, newRoomKey, renderTheme } from '../theme.js';
 
 const byId = (id) => document.getElementById(id);
@@ -8,6 +8,11 @@ const panel = byId('panel');
 const memberList = byId('members');
 const themeForm = byId('theme-form');
 const submitLogin = byId('submit-login');
+const testLogin = new URLSearchParams(location.search).get('teste') === '1';
+if (testLogin) {
+  byId('admin-title').textContent = 'Teste do chat no navegador';
+  document.title = 'Teste do chat · Chat HUD';
+}
 let service;
 let activeAdmin;
 let stopWatching = [];
@@ -71,14 +76,20 @@ async function updateLogin(user) {
   if (!user) return;
   adminStatus.textContent = 'Verificando acesso…';
   try {
-    if (await service.get(`admins/${user.uid}`) !== true) {
-      if (version !== authChange) return;
-      adminStatus.textContent = 'Esta conta não tem acesso ao painel.';
+    const isAdmin = await service.get(`admins/${user.uid}`) === true;
+    const canEnter = isAdmin && (!testLogin || await isBrowserTestOwner(user));
+    if (version !== authChange) return;
+    if (!canEnter) {
+      adminStatus.textContent = isAdmin ? 'Esta conta não tem acesso ao teste.' : 'Esta conta não tem acesso ao painel.';
       await service.signOut();
       return;
     }
     if (!await service.get('room')) await service.set('room', { key: newRoomKey(), theme: defaultTheme });
     if (version !== authChange) return;
+    if (testLogin) {
+      location.replace('../?teste=1');
+      return;
+    }
     activeAdmin = user.uid;
     stopWatching = [
       service.watch('members', renderMembers, watchFailed),

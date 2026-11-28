@@ -119,8 +119,9 @@ button:disabled { opacity: .56; cursor: default; }
 .language-control { flex: 1 1 135px; min-width: 0; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .875rem; }
 .language-control span { flex: 0 0 auto; }
 .language-control select { flex: 1 1 auto; min-width: 0; min-height: 32px; }
-.composer-presence { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: .75rem; margin-block: 6px; }
+.composer-presence { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: .75rem; margin-block: 6px; }
 .avatar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browser-test-exit { flex-shrink: 0; padding: 2px 5px; min-height: 24px; text-decoration: underline; }
 #chat[hidden] + .compose .composer-online { display: none; }
 .composer-row { display: flex; gap: 6px; }
 
