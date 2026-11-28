@@ -1,5 +1,5 @@
-import { copy, languages } from './copy.js';
-import { authorizeHud, openFirebase } from './access.js';
+import { copy, languages } from './copy.js?v=4';
+import { authorizeHud, openFirebase } from './access.js?v=4';
 import { renderTheme, roomKeyPattern } from './theme.js';
 
 // Trystero uses this API when joining a room. Firestorm still ships CEF 118.
@@ -25,6 +25,9 @@ const writingLanguage = byId('writing-language');
 const conversation = byId('conversation');
 const messageInput = byId('message');
 const sendButton = byId('send');
+const reconnect = byId('reconnect');
+const helpOpen = byId('help-open');
+const helpDialog = byId('help-dialog');
 let session;
 let joinStatus = 'hudOnly';
 let sendStatus = '';
@@ -33,6 +36,7 @@ let firebase;
 let unsubscribe;
 let expiryTimer;
 let accessAttempt = 0;
+let pendingAuthorization = Promise.resolve();
 let requestedRoom;
 let pendingRoom = Promise.resolve();
 const messages = [];
@@ -76,6 +80,7 @@ function renderLanguage() {
 function showStatus(status) {
   joinStatus = status;
   renderJoinStatus();
+  reconnect.hidden = status !== 'joinFailed' || new URLSearchParams(location.hash.slice(1)).has('offline');
   byId('welcome').hidden = false;
   byId('chat').hidden = true;
 }
@@ -83,6 +88,12 @@ function showStatus(status) {
 function renderJoinStatus() {
   byId('welcome-title').textContent = t(joinStatus === 'hudOnly' ? 'hudTitle' : 'connectionTitle');
   byId('join-status').textContent = t(joinStatus);
+}
+
+function accessStatus(error, code) {
+  if (error.code === 'hud/setup') return 'roomPending';
+  if (error.code === 'auth/network-request-failed' || /offline|network/i.test(error.message)) return 'joinFailed';
+  return code ? 'accessDenied' : 'accessExpired';
 }
 
 function queueRoom(next) {
@@ -147,22 +158,33 @@ async function connectHud() {
   // A recognised browser still needs the grant issued by the attached script.
   if (!/\b(?:SecondLife\/|Dullahan:)/i.test(navigator.userAgent)) return stopAccess('hudOnly');
   if (!window.isSecureContext || typeof RTCPeerConnection !== 'function') return stopAccess('unsupported');
-  const params = new URLSearchParams(location.hash.slice(1));
-  if (params.has('denied')) return stopAccess('accessDenied');
+  const accessHash = location.hash;
+  const params = new URLSearchParams(accessHash.slice(1));
+  if (params.has('denied')) return stopAccess('notApproved');
   if (params.has('offline')) return stopAccess('joinFailed');
   const code = params.get('hud');
-  if (code) history.replaceState(null, '', location.pathname + location.search);
   if (!session) showStatus('joining');
   try {
-    firebase ??= openFirebase('hud-player');
-    const service = await firebase;
-    const identity = await authorizeHud(service, code);
+    const authorization = pendingAuthorization.then(async () => {
+      if (attempt !== accessAttempt) return;
+      firebase ??= openFirebase('hud-player').catch((error) => {
+        firebase = undefined;
+        throw error;
+      });
+      const service = await firebase;
+      const identity = await authorizeHud(service, code);
+      return { service, identity };
+    });
+    pendingAuthorization = authorization.catch(() => {});
+    const authorized = await authorization;
     if (attempt !== accessAttempt) return;
+    const { service, identity } = authorized;
     unsubscribe?.();
     clearTimeout(expiryTimer);
     expiryTimer = setTimeout(() => stopAccess('accessExpired'), identity.expiresAt - Date.now());
     unsubscribe = service.watch('room', (config) => {
       if (attempt !== accessAttempt) return;
+      if (code && location.hash === accessHash) history.replaceState(null, '', location.pathname + location.search);
       if (!config || !roomKeyPattern.test(config.key)) {
         queueRoom(undefined);
         showStatus('roomPending');
@@ -171,11 +193,11 @@ async function connectHud() {
       renderTheme(config.theme);
       queueRoom({ key: config.key, name: identity.name });
     }, () => {
-      if (attempt === accessAttempt) stopAccess('accessDenied');
+      if (attempt === accessAttempt) stopAccess('notApproved');
     });
   } catch (error) {
     if (attempt !== accessAttempt) return;
-    stopAccess(error.code === 'hud/setup' ? 'roomPending' : code ? 'accessDenied' : 'accessExpired');
+    stopAccess(accessStatus(error, code));
   }
 }
 
@@ -301,6 +323,10 @@ readLanguage.addEventListener('change', () => {
   conversation.scrollTop = conversation.scrollHeight;
 });
 byId('compose').addEventListener('submit', sendMessage);
+reconnect.addEventListener('click', () => { void connectHud(); });
+helpOpen.addEventListener('click', () => helpDialog.showModal());
+byId('help-close').addEventListener('click', () => helpDialog.close());
+helpDialog.addEventListener('close', () => helpOpen.focus());
 window.addEventListener('hashchange', () => { void connectHud(); });
 renderLanguage();
 void connectHud();

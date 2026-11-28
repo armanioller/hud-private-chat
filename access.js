@@ -16,9 +16,12 @@ export async function openFirebase(appName) {
   if (!firebaseConfig.apiKey || !firebaseConfig.projectId || !firebaseConfig.databaseURL) {
     throw Object.assign(new Error('Firebase project is missing'), { code: 'hud/setup' });
   }
-  const sdk = await import('./vendor/firebase.js');
+  const sdk = await import('./vendor/firebase.js?v=4');
   const app = sdk.initializeApp(firebaseConfig, appName);
-  const auth = sdk.initializeAuth(app, { persistence: sdk.browserSessionPersistence });
+  const persistence = appName === 'hud-player'
+    ? [sdk.browserLocalPersistence, sdk.browserSessionPersistence]
+    : sdk.browserSessionPersistence;
+  const auth = sdk.initializeAuth(app, { persistence });
   const database = sdk.getDatabase(app);
   if (firebaseConfig.emulator && ['127.0.0.1', 'localhost'].includes(location.hostname)) {
     sdk.connectAuthEmulator(auth, `http://${location.hostname}:9099`, { disableWarnings: true });
@@ -48,16 +51,20 @@ export async function authorizeHud(service, code) {
   if (!user?.isAnonymous && code) user = (await service.anonymous()).user;
   if (!user?.isAnonymous) throw new Error('Open the attached HUD');
   const sessionPath = `sessions/${user.uid}`;
+  let session = await service.get(sessionPath);
 
-  if (code) {
+  if (code && session?.grant !== code) {
     const grantPath = `grants/${code}`;
     await service.set(`${grantPath}/claimedBy`, user.uid);
     const grant = await service.get(grantPath);
-    await service.set(sessionPath, { grant: code, memberKey: grant.memberKey, issuedAt: grant.issuedAt });
+    if (!grant) throw new Error('Access request expired');
+    session = { grant: code, memberKey: grant.memberKey, issuedAt: grant.issuedAt };
+    await service.set(sessionPath, session);
   }
 
-  const session = await service.get(sessionPath);
   const expiresAt = (session?.issuedAt + sessionLifetime) * 1000;
-  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) throw new Error('Access expired');
+  if (typeof session?.memberKey !== 'string' || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+    throw new Error('Access expired');
+  }
   return { name: memberName(session.memberKey), expiresAt };
 }

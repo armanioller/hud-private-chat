@@ -6,63 +6,82 @@
 <meta name="referrer" content="no-referrer">
 <title>Chat HUD · Second Life</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css">
-<script type="module" src="./app.js?v=3"></script>
+<link rel="stylesheet" href="./style.css?v=4">
+<script type="module" src="./app.js?v=4"></script>
 
 <main class="hud">
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span>
-      <div>
-        <h1 data-room-title>Chat HUD</h1>
-        <p>Second Life</p>
-      </div>
-    </div>
-    <label class="language-control">
-      <span data-text="readIn">Ler em</span>
-      <select id="language">
-        <option value="pt">Português</option>
-        <option value="en">English</option>
-        <option value="es">Español</option>
-      </select>
-    </label>
-  </header>
+  <button id="help-open" class="help-button help-open" type="button" aria-haspopup="dialog" aria-controls="help-dialog" data-label="helpOpen" aria-label="Abrir ajuda">?</button>
 
   <section id="welcome" class="welcome" aria-labelledby="welcome-title">
     <div class="welcome-content">
       <h2 id="welcome-title" data-text="hudTitle">Abra a HUD no Second Life</h2>
       <p id="join-status" role="status"></p>
+      <button id="reconnect" class="primary" type="button" data-text="reconnect" hidden>Tentar reconectar</button>
       <noscript>Ative o JavaScript para usar a HUD. Enable JavaScript to use the HUD.</noscript>
     </div>
   </section>
 
   <section id="chat" class="chat" aria-labelledby="room-title" hidden>
-    <div class="room-bar">
-      <div>
-        <h2 id="room-title" data-text="room">Sala de conversa</h2>
-        <p id="presence" role="status" class="presence"></p>
-      </div>
-      <span class="avatar-name" id="avatar-name"></span>
-    </div>
-
+    <h1 id="room-title" class="visually-hidden" data-room-title>Chat HUD</h1>
     <div id="conversation" class="conversation" role="log" aria-labelledby="room-title" tabindex="0">
       <p class="empty" id="empty" data-text="empty">As mensagens da conversa aparecem aqui.</p>
     </div>
+  </section>
 
-    <form id="compose" class="compose">
-      <div class="composer-options">
-        <label for="writing-language" data-text="writeIn">Escrever em</label>
-        <select id="writing-language">
-          <option value="pt">Português</option>
-          <option value="en">English</option>
-          <option value="es">Español</option>
+  <form id="compose" class="compose">
+    <div class="composer-options">
+      <label class="language-control" for="language">
+        <span data-text="readIn">Ler em</span>
+        <select id="language">
+          <option value="pt" lang="pt-BR">Português</option>
+          <option value="en" lang="en">English</option>
+          <option value="es" lang="es">Español</option>
         </select>
+      </label>
+      <label class="language-control" for="writing-language">
+        <span data-text="writeIn">Escrever em</span>
+        <select id="writing-language">
+          <option value="pt" lang="pt-BR">Português</option>
+          <option value="en" lang="en">English</option>
+          <option value="es" lang="es">Español</option>
+        </select>
+      </label>
+    </div>
+    <div class="composer-online">
+      <div class="composer-presence">
+        <p id="presence" role="status"></p>
+        <p id="avatar-name" class="avatar-name"></p>
       </div>
       <div class="composer-row">
         <input id="message" name="message" maxlength="500" type="text" autocomplete="off" required placeholder="Digite sua mensagem" data-placeholder="messagePlaceholder" data-label="messagePlaceholder" aria-label="Digite sua mensagem">
         <button id="send" class="primary" type="submit" data-text="send" disabled>Enviar</button>
       </div>
       <p id="send-status" class="notice" role="status"></p>
-    </form>
-  </section>
+    </div>
+  </form>
+
+  <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
+    <header class="help-header">
+      <h2 id="help-title" data-text="helpTitle">Como usar a HUD</h2>
+      <button id="help-close" class="help-button help-close" type="button" data-label="helpClose" aria-label="Fechar ajuda" autofocus>×</button>
+    </header>
+    <div class="help-content">
+      <section>
+        <h3 data-text="helpStartTitle">Entre na conversa</h3>
+        <p data-text="helpStartBody">Vista a HUD no Second Life. Se o seu avatar estiver autorizado, a conversa abre automaticamente. Se o acesso expirar, retire e vista a HUD novamente.</p>
+      </section>
+      <section>
+        <h3 data-text="helpReadTitle">Leia no seu idioma</h3>
+        <p data-text="helpReadBody">Em Ler em, escolha o idioma em que quer ler as mensagens. Use Ver original para conferir o texto enviado.</p>
+      </section>
+      <section>
+        <h3 data-text="helpWriteTitle">Envie uma mensagem</h3>
+        <p data-text="helpWriteBody">Em Escrever em, escolha o idioma em que vai digitar. Quando houver outra pessoa na conversa, digite a mensagem e pressione Enter ou Enviar.</p>
+      </section>
+      <section>
+        <h3 data-text="helpControlsTitle">Ajuste a HUD na tela</h3>
+        <p data-text="helpControlsBody">Arraste pelos pontinhos da barrinha para mover a HUD. Use − e + para ajustar o tamanho e as setas para mostrar ou ocultar a conversa.</p>
+      </section>
+    </div>
+  </dialog>
 </main>
