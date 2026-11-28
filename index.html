@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <title>Chat HUD · Second Life</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=5">
-<script type="module" src="./app.js?v=6"></script>
+<link rel="stylesheet" href="./style.css?v=7">
+<script type="module" src="./app.js?v=7"></script>
 
 <main class="hud">
   <button id="help-open" class="help-button help-open" type="button" aria-haspopup="dialog" aria-controls="help-dialog" data-label="helpOpen" aria-label="Abrir ajuda">?</button>
@@ -54,9 +54,14 @@
         <button id="browser-test-exit" class="browser-test-exit text-button" type="button" data-text="browserTestExit" hidden>Sair</button>
       </div>
       <div class="composer-row">
+        <button id="attach" class="attach-button" type="button" data-label="attachLabel" aria-label="Anexar imagem ou áudio" disabled>
+          <span class="paperclip-icon" aria-hidden="true"></span>
+        </button>
         <input id="message" name="message" maxlength="500" type="text" autocomplete="off" required placeholder="Digite sua mensagem" data-placeholder="messagePlaceholder" data-label="messagePlaceholder" aria-label="Digite sua mensagem">
         <button id="send" class="primary" type="submit" data-text="send" disabled>Enviar</button>
       </div>
+      <input id="attachment" type="file" accept="image/jpeg,image/png,image/webp,image/gif,audio/mpeg,audio/ogg,audio/wav,audio/mp4,.mp3,.ogg,.wav,.m4a" hidden>
+      <p id="attachment-status" class="notice" role="status"></p>
       <p id="send-status" class="notice" role="status"></p>
     </div>
   </form>
@@ -78,6 +83,10 @@
       <section>
         <h3 data-text="helpWriteTitle">Envie uma mensagem</h3>
         <p data-text="helpWriteBody">Em Escrever em, escolha o idioma em que vai digitar. Quando houver outra pessoa na conversa, digite a mensagem e pressione Enter ou Enviar.</p>
+      </section>
+      <section>
+        <h3 data-text="helpAttachmentTitle">Compartilhe uma imagem ou áudio</h3>
+        <p data-text="helpAttachmentBody">Use o clipe para enviar um arquivo de até 5 MB. Quem estiver na conversa pode abrir a imagem, reproduzir o áudio ou baixar o arquivo.</p>
       </section>
       <section>
         <h3 data-text="helpControlsTitle">Ajuste a HUD na tela</h3>

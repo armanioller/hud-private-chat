@@ -5,16 +5,13 @@
 <meta name="referrer" content="no-referrer">
 <title>Administração · Chat HUD</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="../style.css">
-<link rel="stylesheet" href="./admin.css">
-<script type="module" src="./admin.js?v=5"></script>
+<link rel="stylesheet" href="../style.css?v=7">
+<link rel="stylesheet" href="./admin.css?v=7">
+<script type="module" src="./admin.js?v=7"></script>
 
 <main class="admin">
   <header class="admin-header">
-    <div>
-      <p>Chat HUD</p>
-      <h1 id="admin-title">Administração</h1>
-    </div>
+    <h1 id="admin-title">Administração</h1>
     <button id="logout" type="button" hidden>Sair</button>
   </header>
   <form id="login" class="card login">
@@ -42,30 +39,69 @@
     </section>
 
     <section class="card">
-      <h2>Aparência do chat</h2>
+      <h2>Aparência</h2>
       <form id="theme-form">
         <label for="title">Título</label>
         <input id="title" maxlength="48" required value="Chat HUD">
-        <div class="customization">
+        <div class="theme-fields">
           <label for="mode">Tema
             <select id="mode"><option value="dark">Escuro</option><option value="light">Claro</option></select>
           </label>
-          <label for="accent">Cor de destaque
-            <input id="accent" type="color" value="#cef477">
-          </label>
-          <label for="text-size">Texto
+          <label for="text-size">Tamanho do texto
             <input id="text-size" type="number" step="1" min="14" max="22" value="16">
           </label>
+          <label for="density">Espaçamento
+            <select id="density"><option value="compact">Compacto</option><option value="comfortable">Confortável</option></select>
+          </label>
         </div>
-        <div id="preview" class="preview" aria-label="Prévia do chat">
-          <strong data-room-title>Chat HUD</strong>
-          <article class="message">
-            <p class="message-meta">Armani Oller</p>
-            <p class="message-body">A gente se vê no Second Life?</p>
-          </article>
-          <span class="preview-button">Enviar</span>
+        <fieldset>
+          <legend>Cores</legend>
+          <div class="theme-colors">
+            <label for="page-color">Página
+              <input id="page-color" type="color" value="#121614">
+            </label>
+            <label for="surface-color">Painéis
+              <input id="surface-color" type="color" value="#1b211d">
+            </label>
+            <label for="text-color">Texto
+              <input id="text-color" type="color" value="#f3f5ee">
+            </label>
+            <label for="accent">Destaque
+              <input id="accent" type="color" value="#cef477">
+            </label>
+            <label for="bar-color">Barra da HUD
+              <input id="bar-color" type="color" value="#c2df99">
+            </label>
+          </div>
+          <button id="bar-use-accent" class="text-button" type="button">Usar destaque na barra</button>
+          <button id="theme-reset-colors" class="text-button" type="button">Restaurar cores padrão</button>
+        </fieldset>
+        <label for="background-image">Imagem de fundo</label>
+        <input id="background-image" type="url" inputmode="url" maxlength="500" spellcheck="false"
+          placeholder="https://..." aria-describedby="background-image-help">
+        <p id="background-image-help" class="field-help">Cole o link HTTPS direto da imagem.</p>
+        <label class="opacity-control" for="background-opacity">
+          <span>Opacidade</span>
+          <input id="background-opacity" type="range" min="0" max="75" value="25">
+          <output id="background-opacity-value" for="background-opacity">25%</output>
+        </label>
+        <div id="preview" class="preview" aria-label="Prévia da HUD">
+          <div class="preview-bar" aria-hidden="true"></div>
+          <div class="preview-hud">
+            <div class="preview-chat">
+              <strong data-room-title>Chat HUD</strong>
+              <article class="message">
+                <p class="message-meta">armani.oller</p>
+                <p class="message-body">A gente se vê no Second Life?</p>
+              </article>
+            </div>
+            <div class="preview-compose" aria-hidden="true">
+              <span class="preview-field">Digite sua mensagem</span>
+              <span class="preview-button">Enviar</span>
+            </div>
+          </div>
         </div>
-        <button class="primary" type="submit">Salvar aparência</button>
+        <button id="theme-save" class="primary" type="submit">Salvar aparência</button>
       </form>
       <p id="theme-status" class="notice" role="status"></p>
     </section>

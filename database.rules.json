@@ -84,10 +84,33 @@
             ".validate": "newData.val() === 'dark' || newData.val() === 'light'"
           },
           "accent": {
+            ".read": "auth != null && root.child('privateChatHud').child('hudIssuers').child(auth.uid).val() === true",
             ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
           },
           "textSize": {
             ".validate": "newData.isNumber() && newData.val() >= 14 && newData.val() <= 22"
+          },
+          "pageColor": {
+            ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+          },
+          "surfaceColor": {
+            ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+          },
+          "textColor": {
+            ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+          },
+          "barColor": {
+            ".read": "auth != null && root.child('privateChatHud').child('hudIssuers').child(auth.uid).val() === true",
+            ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+          },
+          "backgroundImage": {
+            ".validate": "newData.isString() && newData.val().length <= 500 && newData.val().matches(/^https:\\/\\/.+$/)"
+          },
+          "backgroundOpacity": {
+            ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 75"
+          },
+          "density": {
+            ".validate": "newData.val() === 'compact' || newData.val() === 'comfortable'"
           },
           "$other": {
             ".validate": false

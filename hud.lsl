@@ -5,12 +5,23 @@ string API_KEY = "";
 string HUD_EMAIL = "";
 string HUD_PASSWORD = "";
 integer MEDIA_FACE = 4;
+integer THEME_INTERVAL = 15;
+integer GRANT_INTERVAL = 14400;
+string BAR_COLOR_KEY = "chatHud.barColor";
+string DEFAULT_ACCENT = "#cef477";
 
 key loginRequest = NULL_KEY;
 key grantRequest = NULL_KEY;
+key themeRequest = NULL_KEY;
 string pendingCode;
-string memberKey;
+string authToken;
 key avatar;
+integer approved;
+integer tokenUntil;
+integer grantAt;
+integer themeAt;
+integer retryAt;
+integer readingAccent;
 
 showChat(string fragment)
 {
@@ -40,42 +51,95 @@ showChat(string fragment)
     }
 }
 
-refreshAccess()
+requestColor(string field)
 {
-    if (!llGetAttached() || loginRequest != NULL_KEY || grantRequest != NULL_KEY) return;
+    themeRequest = llHTTPRequest(DATABASE_URL + "/privateChatHud/room/theme/" + field + ".json?auth=" + llEscapeURL(authToken),
+        [HTTP_METHOD, "GET"], "");
+}
+
+poll()
+{
+    if (!llGetAttached() || loginRequest != NULL_KEY || grantRequest != NULL_KEY || themeRequest != NULL_KEY) return;
+    integer now = llGetUnixTime();
+    integer needsGrant = now >= grantAt;
+    if (now < retryAt || (!needsGrant && (!approved || now < themeAt))) return;
+    if (authToken == "" || now >= tokenUntil)
+    {
+        string credentials = llList2Json(JSON_OBJECT, ["email", HUD_EMAIL, "password", HUD_PASSWORD]);
+        credentials = llJsonSetValue(credentials, ["returnSecureToken"], JSON_TRUE);
+        loginRequest = llHTTPRequest("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + llEscapeURL(API_KEY),
+            [HTTP_METHOD, "POST", HTTP_MIMETYPE, "application/json", HTTP_BODY_MAXLENGTH, 4096], credentials);
+        if (loginRequest == NULL_KEY) retryAt = now + 15;
+        return;
+    }
+
+    if (!needsGrant)
+    {
+        themeAt = now + THEME_INTERVAL;
+        readingAccent = FALSE;
+        requestColor("barColor");
+        return;
+    }
+
+    string userName = llToLower(llGetUsername(avatar));
+    if (userName == "")
+    {
+        retryAt = now + 5;
+        return;
+    }
+    if (llGetSubString(userName, -9, -1) == ".resident") userName = llDeleteSubString(userName, -9, -1);
+    string memberKey = llDumpList2String(llParseStringKeepNulls(userName, ["."], []), "~");
+    pendingCode = (string)llGenerateKey();
+    string grant = llList2Json(JSON_OBJECT, ["memberKey", memberKey, "avatar", (string)avatar, "issuedAt", now]);
+    grantRequest = llHTTPRequest(DATABASE_URL + "/privateChatHud/grants/" + pendingCode + ".json?auth=" + llEscapeURL(authToken),
+        [HTTP_METHOD, "PUT", HTTP_MIMETYPE, "application/json"], grant);
+    if (grantRequest == NULL_KEY) retryAt = now + 15;
+}
+
+start()
+{
+    llSetTimerEvent(0.0);
+    loginRequest = NULL_KEY;
+    grantRequest = NULL_KEY;
+    themeRequest = NULL_KEY;
+    authToken = "";
+    approved = FALSE;
+    grantAt = 0;
+    themeAt = 0;
+    retryAt = 0;
+    if (!llGetAttached()) return;
     if (API_KEY == "" || DATABASE_URL == "" || HUD_EMAIL == "" || HUD_PASSWORD == "")
     {
         llOwnerSay("Complete a configuração Firebase na sua cópia privada do script.");
         return;
     }
     avatar = llGetOwner();
-    string userName = llToLower(llGetUsername(avatar));
-    if (userName == "")
-    {
-        llSetTimerEvent(5.0);
-        return;
-    }
-    if (llGetSubString(userName, -9, -1) == ".resident") userName = llDeleteSubString(userName, -9, -1);
-    memberKey = llDumpList2String(llParseStringKeepNulls(userName, ["."], []), "~");
-    string body = llList2Json(JSON_OBJECT, ["email", HUD_EMAIL, "password", HUD_PASSWORD]);
-    body = llJsonSetValue(body, ["returnSecureToken"], JSON_TRUE);
-    loginRequest = llHTTPRequest("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + llEscapeURL(API_KEY),
-        [HTTP_METHOD, "POST", HTTP_MIMETYPE, "application/json", HTTP_BODY_MAXLENGTH, 4096], body);
-    if (loginRequest == NULL_KEY) llSetTimerEvent(15.0);
+    llSetTimerEvent(5.0);
+    poll();
 }
 
 default
 {
-    state_entry() { refreshAccess(); }
+    state_entry() { start(); }
 
     touch_start(integer count)
     {
-        if (llDetectedKey(0) == llGetOwner()) refreshAccess();
+        if (llDetectedKey(0) != llGetOwner() || !llGetAttached()) return;
+        if (avatar != llGetOwner())
+        {
+            start();
+            return;
+        }
+        if (!approved)
+        {
+            grantAt = 0;
+            poll();
+        }
     }
 
     attach(key id)
     {
-        if (id != NULL_KEY) refreshAccess();
+        if (id != NULL_KEY) start();
         else llSetTimerEvent(0.0);
     }
 
@@ -84,42 +148,72 @@ default
         if (flags & CHANGED_OWNER) llResetScript();
     }
 
-    timer()
-    {
-        llSetTimerEvent(0.0);
-        refreshAccess();
-    }
+    timer() { poll(); }
 
     http_response(key request, integer status, list metadata, string body)
     {
+        if (!llGetAttached() || llGetOwner() != avatar) return;
+        integer now = llGetUnixTime();
         if (request == loginRequest)
         {
             loginRequest = NULL_KEY;
-            if (!llGetAttached() || llGetOwner() != avatar) return;
             string token = llJsonGetValue(body, ["idToken"]);
             if (status != 200 || token == JSON_INVALID || token == "")
             {
-                showChat("#offline");
+                retryAt = now + 30;
+                if (!approved) showChat("#offline");
                 return;
             }
-            pendingCode = (string)llGenerateKey();
-            string grant = llList2Json(JSON_OBJECT, ["memberKey", memberKey, "avatar", (string)avatar, "issuedAt", llGetUnixTime()]);
-            grantRequest = llHTTPRequest(DATABASE_URL + "/privateChatHud/grants/" + pendingCode + ".json?auth=" + llEscapeURL(token),
-                [HTTP_METHOD, "PUT", HTTP_MIMETYPE, "application/json"], grant);
-            if (grantRequest == NULL_KEY) llSetTimerEvent(15.0);
+            authToken = token;
+            tokenUntil = now + 3300;
+            poll();
         }
         else if (request == grantRequest)
         {
             grantRequest = NULL_KEY;
-            if (!llGetAttached() || llGetOwner() != avatar) return;
             if (status == 200)
             {
+                approved = TRUE;
+                grantAt = now + GRANT_INTERVAL;
                 showChat("#hud=" + pendingCode);
-                llSetTimerEvent(14400.0);
+                poll();
             }
-            else if (status == 401 || status == 403) showChat("#denied");
-            else showChat("#offline");
+            else if (status == 401 || status == 403)
+            {
+                approved = FALSE;
+                grantAt = now + 60;
+                showChat("#denied");
+            }
+            else
+            {
+                retryAt = now + 15;
+                if (!approved) showChat("#offline");
+            }
             pendingCode = "";
+        }
+        else if (request == themeRequest)
+        {
+            themeRequest = NULL_KEY;
+            if (status != 200)
+            {
+                themeAt = now + 60;
+                return;
+            }
+            if (body == "null")
+            {
+                if (!readingAccent)
+                {
+                    readingAccent = TRUE;
+                    requestColor("accent");
+                }
+                else llLinksetDataDelete(BAR_COLOR_KEY);
+            }
+            else if (llStringLength(body) == 9 && llGetSubString(body, 0, 1) == "\"#" && llGetSubString(body, -1, -1) == "\"")
+            {
+                string color = llGetSubString(body, 1, -2);
+                if (readingAccent && llToLower(color) == DEFAULT_ACCENT) llLinksetDataDelete(BAR_COLOR_KEY);
+                else llLinksetDataWrite(BAR_COLOR_KEY, color);
+            }
         }
     }
 }

@@ -1,5 +1,5 @@
 import { isBrowserTestOwner, memberName, normalizeMember, openFirebase } from '../access.js?v=5';
-import { defaultTheme, newRoomKey, renderTheme } from '../theme.js';
+import { defaultTheme, newRoomKey, normalizeBackgroundImage, normalizeTheme, renderTheme, themeColors } from '../theme.js?v=7';
 
 const byId = (id) => document.getElementById(id);
 const adminStatus = byId('admin-status');
@@ -8,6 +8,14 @@ const panel = byId('panel');
 const memberList = byId('members');
 const themeForm = byId('theme-form');
 const submitLogin = byId('submit-login');
+const submitTheme = byId('theme-save');
+const backgroundImage = byId('background-image');
+const colorInputs = {
+  pageColor: byId('page-color'),
+  surfaceColor: byId('surface-color'),
+  textColor: byId('text-color'),
+  barColor: byId('bar-color'),
+};
 const testLogin = new URLSearchParams(location.search).get('teste') === '1';
 if (testLogin) {
   byId('admin-title').textContent = 'Teste do chat no navegador';
@@ -18,23 +26,49 @@ let activeAdmin;
 let stopWatching = [];
 let authChange = 0;
 let themeDirty = false;
+let colorOverrides = {};
+let savedTheme;
 
 function themeValues() {
-  return {
-    title: byId('title').value.trim(),
+  return normalizeTheme({
+    title: byId('title').value,
     mode: byId('mode').value,
     accent: byId('accent').value,
-    textSize: Number(byId('text-size').value),
-  };
+    textSize: byId('text-size').value,
+    density: byId('density').value,
+    backgroundImage: backgroundImage.value,
+    backgroundOpacity: byId('background-opacity').value,
+    ...colorOverrides,
+  });
 }
 
-function setTheme(values) {
-  const theme = { ...defaultTheme, ...values };
+function updatePreview(theme = themeValues()) {
+  const colors = themeColors(theme);
+  for (const [field, input] of Object.entries(colorInputs)) {
+    if (input.value !== colors[field]) input.value = colors[field];
+  }
+  byId('background-opacity-value').value = `${theme.backgroundOpacity}%`;
+  renderTheme(theme, byId('preview'));
+}
+
+function setThemeForm(theme) {
   byId('title').value = theme.title;
   byId('mode').value = theme.mode;
   byId('accent').value = theme.accent;
   byId('text-size').value = theme.textSize;
-  renderTheme(theme, byId('preview'));
+  byId('density').value = theme.density;
+  backgroundImage.value = theme.backgroundImage ?? '';
+  backgroundImage.setCustomValidity('');
+  byId('background-opacity').value = theme.backgroundOpacity;
+  colorOverrides = Object.fromEntries(Object.keys(colorInputs).filter((field) => theme[field]).map((field) => [field, theme[field]]));
+  updatePreview(theme);
+}
+
+function applySavedTheme(values) {
+  savedTheme = normalizeTheme(values);
+  renderTheme(savedTheme);
+  if (themeDirty) updatePreview();
+  else setThemeForm(savedTheme);
 }
 
 function renderMembers(members) {
@@ -73,6 +107,8 @@ async function updateLogin(user) {
   login.hidden = Boolean(user);
   submitLogin.disabled = Boolean(user);
   themeDirty = false;
+  submitTheme.disabled = false;
+  applySavedTheme(defaultTheme);
   if (!user) return;
   adminStatus.textContent = 'Verificando acesso…';
   try {
@@ -93,7 +129,7 @@ async function updateLogin(user) {
     activeAdmin = user.uid;
     stopWatching = [
       service.watch('members', renderMembers, watchFailed),
-      service.watch('room/theme', (theme) => { if (!themeDirty) setTheme(theme); }, watchFailed),
+      service.watch('room/theme', applySavedTheme, watchFailed),
     ];
     adminStatus.textContent = '';
     panel.hidden = false;
@@ -167,30 +203,63 @@ byId('member-form').addEventListener('submit', async (event) => {
   }
 });
 
-themeForm.addEventListener('input', () => {
+for (const [field, input] of Object.entries(colorInputs)) {
+  input.addEventListener('input', () => {
+    delete colorOverrides[field];
+    const defaults = themeColors({ ...colorOverrides, mode: byId('mode').value, accent: byId('accent').value });
+    if (input.value !== defaults[field]) colorOverrides[field] = input.value;
+  });
+}
+
+byId('theme-reset-colors').addEventListener('click', () => {
+  colorOverrides = {};
+  byId('accent').value = defaultTheme.accent;
   themeDirty = true;
-  renderTheme(themeValues(), byId('preview'));
+  updatePreview();
+});
+
+byId('bar-use-accent').addEventListener('click', () => {
+  delete colorOverrides.barColor;
+  themeDirty = true;
+  updatePreview();
+});
+
+themeForm.addEventListener('input', () => {
+  backgroundImage.setCustomValidity('');
+  themeDirty = true;
+  updatePreview();
 });
 
 themeForm.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (!activeAdmin) return;
+  if (!activeAdmin || submitTheme.disabled) return;
   const theme = themeValues();
   const status = byId('theme-status');
-  if (!theme.title) {
+  if (!byId('title').value.trim()) {
     status.textContent = 'Digite um título para o chat.';
     return;
   }
+  if (backgroundImage.value.trim() && !normalizeBackgroundImage(backgroundImage.value)) {
+    backgroundImage.setCustomValidity('Informe um link HTTPS direto da imagem, com até 500 caracteres.');
+    backgroundImage.reportValidity();
+    return;
+  }
+  const version = authChange;
+  submitTheme.disabled = true;
   try {
     await service.set('room/theme', theme);
+    if (version !== authChange) return;
     themeDirty = JSON.stringify(themeValues()) !== JSON.stringify(theme);
+    if (!themeDirty) setThemeForm(savedTheme);
     status.textContent = 'Aparência salva.';
   } catch {
-    status.textContent = 'Falha ao salvar a aparência.';
+    if (version === authChange) status.textContent = 'Falha ao salvar a aparência.';
+  } finally {
+    if (version === authChange) submitTheme.disabled = false;
   }
 });
 
-setTheme(defaultTheme);
+applySavedTheme(defaultTheme);
 openFirebase('hud-admin').then((connection) => {
   service = connection;
   byId('reset-password').disabled = false;
