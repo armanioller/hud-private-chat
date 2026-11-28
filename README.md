@@ -30,6 +30,8 @@ Se a mídia ainda não foi criada, o toque do dono no painel também tenta abrir
 2. Selecione primeiro o painel e depois a caixa. Pressione **Ctrl+L** para ligar os dois com a caixa como prim raiz.
 3. Coloque `hud.drag.lsl` na caixa e mantenha `hud.private.lsl` no painel. Vista o conjunto como HUD. Clique, segure e arraste a caixa para mover os dois prims juntos.
 
+Aplique `hud-bar.png` à face 4 da caixa com uma repetição em cada eixo, sem rotação nem deslocamento. O botão com setas à direita recolhe e reabre o painel. Os pontinhos indicam a área de arraste. A opção **Local** no seletor de textura do Firestorm permite testar o PNG no próprio computador.
+
 O site usa o identificador do viewer e uma credencial gerada pelo script. Quem abre a URL diretamente pelo navegador comum vê uma instrução para vestir a HUD. A conversa é ao vivo, e cada página mantém apenas as mensagens recentes da própria sessão.
 
 ## Publicação

@@ -1,10 +1,15 @@
 // Instale na barra, que deve ser o prim raiz da HUD.
 float DRAG_ALPHA = 0.0; // Opacidade durante o arraste: 0.0 = invisível, 1.0 = opaca.
+integer BAR_FACE = 4;
+float TOGGLE_START = 0.86; // Botão à direita da textura da face 4.
+integer PANEL_LINK = 2;
 string RESTORE_KEY = "chatHud.dragAppearance";
+string PANEL_POSITION_KEY = "chatHud.expandedPanelPosition";
 vector dragAnchor;
 vector dragOrigin;
 float lastTouch;
 integer dragging;
+integer pressingToggle;
 
 restoreBar()
 {
@@ -25,6 +30,34 @@ restoreBar()
     llLinksetDataDelete(RESTORE_KEY);
 }
 
+restorePanel()
+{
+    string saved = llLinksetDataRead(PANEL_POSITION_KEY);
+    if (saved == "" || llGetNumberOfPrims() != 2) return;
+    llSetLinkPrimitiveParamsFast(PANEL_LINK, [PRIM_POS_LOCAL, (vector)saved]);
+    llLinksetDataDelete(PANEL_POSITION_KEY);
+}
+
+togglePanel()
+{
+    if (llLinksetDataRead(PANEL_POSITION_KEY) != "")
+    {
+        restorePanel();
+        return;
+    }
+    vector position = llList2Vector(llGetLinkPrimitiveParams(PANEL_LINK, [PRIM_POS_LOCAL]), 0);
+    if (llLinksetDataWrite(PANEL_POSITION_KEY, (string)position) != 0) return;
+    // Park only the media panel outside the HUD viewport and retain its media settings.
+    llSetLinkPrimitiveParamsFast(PANEL_LINK, [PRIM_POS_LOCAL, <position.x, position.y, 3.0>]);
+}
+
+integer touchedToggle()
+{
+    if (llDetectedLinkNumber(0) != LINK_ROOT || llDetectedTouchFace(0) != BAR_FACE) return FALSE;
+    vector st = llDetectedTouchST(0);
+    return st.x >= TOGGLE_START && st.x <= 1.0;
+}
+
 moveHud()
 {
     if (llDetectedTouchFace(0) == TOUCH_INVALID_FACE) return;
@@ -38,12 +71,26 @@ default
 {
     state_entry()
     {
-        if (llGetLinkNumber() <= LINK_ROOT) restoreBar();
+        if (llGetLinkNumber() <= LINK_ROOT)
+        {
+            restoreBar();
+            restorePanel();
+        }
     }
 
     attach(key wearer)
     {
-        if (llGetLinkNumber() <= LINK_ROOT) restoreBar();
+        if (llGetLinkNumber() <= LINK_ROOT)
+        {
+            restoreBar();
+            restorePanel();
+        }
+        pressingToggle = FALSE;
+    }
+
+    on_rez(integer parameter)
+    {
+        if (llGetLinkNumber() == LINK_ROOT && !llGetAttached()) restorePanel();
     }
 
     touch_start(integer count)
@@ -54,6 +101,8 @@ default
         if (llGetLinkNumber() != LINK_ROOT || llDetectedLinkNumber(0) != LINK_ROOT) return;
 
         if (llDetectedTouchFace(0) == TOUCH_INVALID_FACE) return;
+        pressingToggle = llGetNumberOfPrims() == 2 && touchedToggle();
+        if (pressingToggle) return;
         vector size = llGetScale();
         list appearance = [size];
         list rules = [PRIM_SIZE, <size.x, 6.0, 6.0>];
@@ -86,7 +135,14 @@ default
 
     touch_end(integer count)
     {
-        if (!dragging || llDetectedKey(0) != llGetOwner()) return;
+        if (llDetectedKey(0) != llGetOwner()) return;
+        if (pressingToggle)
+        {
+            pressingToggle = FALSE;
+            if (llGetNumberOfPrims() == 2 && touchedToggle()) togglePanel();
+            return;
+        }
+        if (!dragging) return;
         moveHud();
         restoreBar();
     }

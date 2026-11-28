@@ -19,7 +19,7 @@ const modelCdn = 'https://firefox-settings-attachments.cdn.mozilla.net/';
 await mkdir(join(vendor, 'models'), { recursive: true });
 await mkdir(join(vendor, 'bergamot', 'worker'), { recursive: true });
 
-const siteFiles = ['.nojekyll', 'index.html', 'style.css', 'app.js', 'copy.js', 'translation.js', 'models.json', 'hud.lsl', 'hud.drag.lsl', 'access.js', 'theme.js', 'firebase-config.js'];
+const siteFiles = ['.nojekyll', 'index.html', 'style.css', 'app.js', 'copy.js', 'translation.js', 'models.json', 'hud.lsl', 'hud.drag.lsl', 'hud-bar.png', 'access.js', 'theme.js', 'firebase-config.js'];
 const notices = ['vendor/bergamot/LICENSE.txt', 'vendor/bergamot/worker/README.md', 'vendor/models/README.md'];
 await Promise.all([
   ...[...siteFiles, ...notices].map((file) => cp(join(root, file), join(dist, file))),
