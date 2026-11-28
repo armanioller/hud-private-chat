@@ -7,7 +7,7 @@
 <title>Chat HUD · Second Life</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css?v=9">
-<script type="module" src="./app.js?v=9"></script>
+<script type="module" src="./app.js?v=10"></script>
 
 <main class="hud">
   <section id="welcome" class="welcome" aria-labelledby="welcome-title" data-loading="true">
@@ -50,7 +50,7 @@
     </div>
     <div class="composer-online">
       <nav id="room-switch" class="room-switch" data-label="roomSwitch" aria-label="Conversation" hidden>
-        <button id="group-open" type="button" data-text="roomGroup" aria-pressed="true">Group</button>
+        <button id="group-open" type="button" data-text="roomGroup" aria-pressed="false" disabled>Group</button>
         <button id="direct-open" type="button" data-text="roomDirect" aria-haspopup="dialog">Private</button>
         <span id="room-target" class="room-target" role="status"></span>
       </nav>

@@ -106,8 +106,14 @@
       "room": {
         ".read": "auth != null && (root.child('privateChatHud').child('admins').child(auth.uid).val() === true || (root.child('privateChatHud').child('sessions').child(auth.uid).child('issuedAt').val() >= (now / 1000) - 43200 && root.child('privateChatHud').child('members').child(root.child('privateChatHud').child('sessions').child(auth.uid).child('memberKey').val()).exists()))",
         ".write": "auth != null && root.child('privateChatHud').child('admins').child(auth.uid).val() === true && newData.exists()",
-        ".validate": "newData.hasChildren(['key', 'theme'])",
+        ".validate": "newData.hasChild('theme') && ((newData.child('groupEnabled').val() === false && !newData.hasChild('key') && newData.hasChild('directEpoch') && (!data.hasChild('key') || newData.child('directEpoch').val() !== data.child('key').val())) || (newData.child('groupEnabled').val() !== false && newData.hasChild('key') && (!newData.hasChild('directEpoch') || newData.child('directEpoch').val() !== newData.child('key').val())))",
         "key": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)"
+        },
+        "groupEnabled": {
+          ".validate": "newData.isBoolean()"
+        },
+        "directEpoch": {
           ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)"
         },
         "theme": {

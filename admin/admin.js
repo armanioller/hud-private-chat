@@ -1,6 +1,6 @@
 import { isBrowserTestOwner, memberName, normalizeMember, openFirebase } from '../access.js?v=5';
 import { defaultTheme, newRoomKey, normalizeBackgroundImage, normalizeTheme, renderTheme, themeColors } from '../theme.js?v=8';
-import { adminCopy } from './copy.js?v=8';
+import { adminCopy } from './copy.js?v=10';
 
 const byId = (id) => document.getElementById(id);
 const adminStatus = byId('admin-status');
@@ -12,6 +12,7 @@ const submitLogin = byId('submit-login');
 const submitTheme = byId('theme-save');
 const backgroundImage = byId('background-image');
 const languageSelect = byId('admin-language');
+const groupControl = byId('group-enabled');
 const colorInputs = {
   pageColor: byId('page-color'),
   surfaceColor: byId('surface-color'),
@@ -37,6 +38,8 @@ let authChange = 0;
 let themeDirty = false;
 let colorOverrides = {};
 let savedTheme;
+let roomConfig;
+let groupSaving = false;
 
 function preferredLanguage() {
   let saved = [];
@@ -146,6 +149,42 @@ function applySavedTheme(values) {
   else setThemeForm(savedTheme);
 }
 
+function renderGroupControl() {
+  groupControl.disabled = !activeAdmin || !roomConfig || groupSaving;
+  if (!groupSaving) groupControl.checked = Boolean(roomConfig && roomConfig.groupEnabled !== false);
+}
+
+function applyRoomConfig(room) {
+  if (!groupSaving && roomConfig && (roomConfig.groupEnabled !== false) !== (room?.groupEnabled !== false)) {
+    showStatus(byId('group-status'));
+  }
+  roomConfig = room;
+  renderGroupControl();
+  applySavedTheme(room?.theme);
+}
+
+async function revokeMember(key, version) {
+  const room = await service.get('room');
+  if (version !== authChange || !activeAdmin) return;
+  if (!room) throw new Error('Room configuration is missing.');
+  const groupEnabled = room.groupEnabled !== false;
+  const changes = {
+    [`members/${key}`]: null,
+    'room/key': groupEnabled ? newRoomKey() : null,
+    'room/directEpoch': newRoomKey(),
+  };
+  try {
+    await service.update(changes);
+  } catch (error) {
+    if (version !== authChange || !activeAdmin) return;
+    const current = await service.get('room');
+    if (version !== authChange || !activeAdmin) return;
+    if (!current || (current.groupEnabled !== false) === groupEnabled) throw error;
+    changes['room/key'] = groupEnabled ? null : newRoomKey();
+    await service.update(changes);
+  }
+}
+
 function renderMembers(members) {
   memberList.replaceChildren();
   for (const key of Object.keys(members ?? {}).sort()) {
@@ -158,11 +197,13 @@ function renderMembers(members) {
     localizeRemove(remove);
     remove.addEventListener('click', async () => {
       if (!activeAdmin) return;
+      const version = authChange;
       remove.disabled = true;
       try {
-        await service.update({ [`members/${key}`]: null, 'room/key': newRoomKey() });
-        showStatus(byId('member-status'), 'memberRemoved');
+        await revokeMember(key, version);
+        if (version === authChange && activeAdmin) showStatus(byId('member-status'), 'memberRemoved');
       } catch {
+        if (version !== authChange || !activeAdmin) return;
         showStatus(byId('member-status'), 'removeFailed');
         remove.disabled = false;
       }
@@ -183,6 +224,10 @@ async function updateLogin(user) {
   submitLogin.disabled = Boolean(user);
   themeDirty = false;
   submitTheme.disabled = false;
+  roomConfig = undefined;
+  groupSaving = false;
+  renderGroupControl();
+  showStatus(byId('group-status'));
   applySavedTheme(defaultTheme);
   if (!user) return;
   showStatus(adminStatus, 'checkingAccess');
@@ -195,16 +240,29 @@ async function updateLogin(user) {
       await service.signOut();
       return;
     }
-    if (!await service.get('room')) await service.set('room', { key: newRoomKey(), theme: defaultTheme });
+    let room = await service.get('room');
+    if (version !== authChange) return;
+    if (!room) {
+      room = { key: newRoomKey(), theme: defaultTheme, groupEnabled: true, directEpoch: newRoomKey() };
+      await service.set('room', room);
+    }
     if (version !== authChange) return;
     if (testLogin) {
       location.replace('../?teste=1');
       return;
     }
     activeAdmin = user.uid;
+    applyRoomConfig(room);
+    const reportWatchFailure = () => {
+      if (version === authChange) watchFailed();
+    };
     stopWatching = [
-      service.watch('members', renderMembers, watchFailed),
-      service.watch('room/theme', applySavedTheme, watchFailed),
+      service.watch('members', (members) => {
+        if (version === authChange && activeAdmin) renderMembers(members);
+      }, reportWatchFailure),
+      service.watch('room', (current) => {
+        if (version === authChange && activeAdmin) applyRoomConfig(current);
+      }, reportWatchFailure),
     ];
     showStatus(adminStatus);
     panel.hidden = false;
@@ -216,9 +274,42 @@ async function updateLogin(user) {
 
 function watchFailed() {
   activeAdmin = undefined;
+  renderGroupControl();
   panel.hidden = true;
   showStatus(adminStatus, 'watchFailed');
 }
+
+groupControl.addEventListener('change', async () => {
+  if (!activeAdmin || !roomConfig || groupSaving) return;
+  const status = byId('group-status');
+  const version = authChange;
+  const enabled = groupControl.checked;
+  groupSaving = true;
+  renderGroupControl();
+  showStatus(status, 'groupSaving');
+  try {
+    const current = await service.get('room');
+    if (version !== authChange || !activeAdmin) return;
+    if (!current) throw new Error('Room configuration is missing.');
+    if ((current.groupEnabled !== false) !== enabled) {
+      const changes = { 'room/groupEnabled': enabled, 'room/key': enabled ? newRoomKey() : null };
+      if (!current.directEpoch) changes['room/directEpoch'] = newRoomKey();
+      await service.update(changes);
+    } else {
+      applyRoomConfig(current);
+    }
+    if (version === authChange && activeAdmin) {
+      showStatus(status, enabled ? 'groupEnabled' : 'groupDisabled');
+    }
+  } catch {
+    if (version === authChange && activeAdmin) showStatus(status, 'groupSaveFailed');
+  } finally {
+    if (version === authChange) {
+      groupSaving = false;
+      renderGroupControl();
+    }
+  }
+});
 
 login.addEventListener('submit', async (event) => {
   event.preventDefault();

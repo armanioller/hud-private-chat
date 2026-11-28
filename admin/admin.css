@@ -41,6 +41,9 @@ legend { padding-inline: 3px; }
 #members { margin: 4px 0 0; padding: 0; list-style: none; }
 #members:empty { display: none; }
 #members li { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 3px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.group-settings { display: grid; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.group-toggle { display: flex; align-items: center; gap: 6px; min-height: 26px; font-weight: 700; cursor: pointer; }
+.group-toggle input[type='checkbox'] { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); cursor: inherit; }
 .preview { min-width: 0; padding: 4px; border: 1px solid var(--line); background: var(--page); color: var(--ink); overflow-wrap: anywhere; }
 .preview-bar { height: 8px; background: var(--bar-color, #c2df99); }
 .preview-hud { background: var(--surface); }

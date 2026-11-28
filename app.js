@@ -1,4 +1,4 @@
-import { copy, languages } from './copy.js?v=9';
+import { copy, languages } from './copy.js?v=10';
 import { authorizeHud, isBrowserTestOwner, memberName, normalizeMember, openFirebase } from './access.js?v=5';
 import { directTransportKey, inviteDirect, respondDirect, watchDirectContacts, watchDirectRoom } from './direct.js?v=9';
 import { renderTheme, roomKeyPattern } from './theme.js?v=9';
@@ -90,6 +90,7 @@ let retainedAttachmentBytes = 0;
 let viewedAttachment;
 let activeAudio;
 let pastedImage;
+let clipboardReadSession;
 let followingLatest = true;
 let lastAutoScrollTop;
 const attachmentViewer = document.createElement('dialog');
@@ -136,6 +137,7 @@ function renderPresence() {
     sendButton.disabled = true;
     attachmentButton.disabled = true;
     attachmentPreviewSend.disabled = true;
+    pasteImage.disabled = true;
     byId('presence').textContent = t(directContext?.connectionStatus ?? '');
     return;
   }
@@ -146,6 +148,7 @@ function renderPresence() {
   sendButton.disabled = total === 1 || session.sending;
   attachmentButton.disabled = total === 1 || Boolean(session.attachmentUpload);
   attachmentPreviewSend.disabled = attachmentButton.disabled;
+  pasteImage.disabled = clipboardReadSession === session;
 }
 
 function renderAttachmentStatus() {
@@ -273,10 +276,14 @@ async function syncRoom(next) {
     joined.networkIssue = true;
     renderPresence();
   });
-  byId('avatar-name').textContent = next.name;
+  showConversation(next.name);
+  renderPresence();
+}
+
+function showConversation(name) {
+  byId('avatar-name').textContent = name;
   byId('welcome').hidden = true;
   byId('chat').hidden = false;
-  renderPresence();
 }
 
 function stopAccess(status) {
@@ -303,20 +310,31 @@ function clearConversation() {
 }
 
 function applyRoom(config, service, name) {
-  if (!config || !roomKeyPattern.test(config.key)) {
+  const groupEnabled = config?.groupEnabled !== false;
+  const groupKey = groupEnabled ? config?.key : undefined;
+  const directEpoch = config?.directEpoch ?? groupKey;
+  if (!roomKeyPattern.test(directEpoch) || (groupEnabled && !roomKeyPattern.test(groupKey))) {
     clearDirectContext();
     queueRoom(undefined);
     clearConversation();
     showStatus('roomPending');
-    return;
+    return false;
   }
   renderTheme(config.theme);
   const context = attachDirectContext(service, name);
-  if (context.groupKey !== config.key) {
-    context.groupKey = config.key;
+  const groupChanged = context.groupKey !== groupKey;
+  const epochChanged = context.directEpoch !== directEpoch;
+  context.groupKey = groupKey;
+  context.directEpoch = directEpoch;
+  if (epochChanged || (!context.peer && groupChanged)) {
     updateConversation(context);
   }
+  if (!context.peer && !groupKey) {
+    if (groupChanged) clearConversation();
+    showConversation(name);
+  }
   renderDirect();
+  return true;
 }
 
 function attachDirectContext(service, name) {
@@ -381,11 +399,11 @@ function clearDirectContext() {
 }
 
 function updateConversation(context) {
-  const { peer, name, groupKey } = context;
+  const { peer, name, groupKey, directEpoch } = context;
   if (!peer) {
     context.route = undefined;
     context.connectionStatus = '';
-    queueRoom({ key: groupKey, name, peer });
+    queueRoom(groupKey ? { key: groupKey, name, peer } : undefined);
     return;
   }
   const direct = context.contacts.get(peer)?.room;
@@ -397,13 +415,13 @@ function updateConversation(context) {
     renderPresence();
     return;
   }
-  const route = `${peer}|${groupKey}|${direct.key}`;
+  const route = `${peer}|${directEpoch}|${direct.key}`;
   if (context.route === route) return;
   context.route = route;
   context.connectionStatus = 'directOpening';
   queueRoom(undefined);
   renderPresence();
-  directTransportKey(groupKey, direct.key).then((key) => {
+  directTransportKey(directEpoch, direct.key).then((key) => {
     if (directContext !== context || context.route !== route) return;
     queueRoom({ key, name, peer });
   }).catch(() => {
@@ -415,7 +433,8 @@ function updateConversation(context) {
 }
 
 function chooseConversation(context, peer = '') {
-  if (directContext !== context || !context.groupKey || (peer && context.contacts.get(peer)?.room?.status !== 'accepted')) return;
+  if (directContext !== context || !context.directEpoch) return;
+  if (peer ? context.contacts.get(peer)?.room?.status !== 'accepted' : !context.groupKey) return;
   context.waitingPeer = '';
   if (context.peer !== peer) {
     context.peer = peer;
@@ -432,10 +451,14 @@ function chooseConversation(context, peer = '') {
 function renderDirect() {
   const context = directContext;
   const peer = context?.peer;
-  roomSwitch.hidden = !context?.groupKey;
-  roomTarget.textContent = peer ? t('roomPrivateWith').replace('{name}', memberName(peer)) : t('roomGroup');
+  const groupEnabled = Boolean(context?.groupKey);
+  roomSwitch.hidden = !context?.directEpoch;
+  const groupLabel = groupEnabled ? 'roomGroup' : 'roomGroupDisabled';
+  roomTarget.textContent = peer ? t('roomPrivateWith').replace('{name}', memberName(peer)) : t(groupLabel);
+  emptyMessage.textContent = t(context?.directEpoch && !peer && !groupEnabled ? 'roomGroupDisabledHint' : 'empty');
   roomSwitch.classList.toggle('is-private', Boolean(peer));
-  groupOpen.setAttribute('aria-pressed', String(!peer));
+  groupOpen.disabled = !groupEnabled;
+  groupOpen.setAttribute('aria-pressed', String(groupEnabled && !peer));
   const known = context ? [...context.contacts.entries()].filter(([, contact]) => contact.room) : [];
   const pending = known.filter(([, contact]) => contact.room.status === 'pending' && contact.room.from !== context.self).length;
   directOpen.dataset.count = pending ? String(pending) : '';
@@ -477,7 +500,7 @@ function directContactItem(context, peer, room) {
 }
 
 function openDirectDialog(name = '') {
-  if (!directContext?.groupKey) return;
+  if (!directContext?.directEpoch) return;
   directContext.feedback = '';
   directContext.waitingPeer = '';
   if (name) directMember.value = name;
@@ -627,11 +650,10 @@ async function connectHud() {
     expiryTimer = setTimeout(() => stopAccess('accessExpired'), identity.expiresAt - Date.now());
     unsubscribe = service.watch('room', (config) => {
       if (attempt !== accessAttempt) return;
-      if (code && location.hash === accessHash && config && roomKeyPattern.test(config.key)) {
+      if (applyRoom(config, service, identity.name) && code && location.hash === accessHash) {
         history.replaceState(null, '', location.pathname + location.search);
         void service.set(`grants/${code}/ready`, true).catch(() => {});
       }
-      applyRoom(config, service, identity.name);
     }, () => {
       if (attempt === accessAttempt) stopAccess('notApproved');
     });
@@ -786,7 +808,8 @@ function handlePastedImage(event) {
 async function readClipboardImage() {
   const active = session;
   if (!isCurrent(active) || pasteImage.disabled) return;
-  pasteImage.disabled = true;
+  clipboardReadSession = active;
+  renderPresence();
   try {
     const items = await navigator.clipboard.read();
     if (!isCurrent(active)) return;
@@ -801,7 +824,10 @@ async function readClipboardImage() {
   } catch {
     if (isCurrent(active)) setAttachmentStatus('pasteImageUnavailable');
   } finally {
-    pasteImage.disabled = false;
+    if (clipboardReadSession === active) {
+      clipboardReadSession = undefined;
+      renderPresence();
+    }
   }
 }
 
