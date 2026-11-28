@@ -78,6 +78,7 @@ let viewedAttachment;
 let activeAudio;
 let pastedImage;
 let followingLatest = true;
+let lastAutoScrollTop;
 const attachmentViewer = document.createElement('dialog');
 const attachmentViewerImage = document.createElement('img');
 const attachmentViewerClose = document.createElement('button');
@@ -740,7 +741,9 @@ function clearAttachments() {
 }
 
 function scrollToLatest() {
-  if (followingLatest) conversation.scrollTop = conversation.scrollHeight;
+  if (!followingLatest) return;
+  conversation.scrollTop = conversation.scrollHeight;
+  lastAutoScrollTop = conversation.scrollTop;
 }
 
 function renderMessage(message) {
@@ -792,7 +795,10 @@ async function translateMessage(message, target, pending) {
 }
 
 conversation.addEventListener('scroll', () => {
-  followingLatest = conversation.scrollHeight - conversation.clientHeight - conversation.scrollTop < 3;
+  const position = conversation.scrollTop;
+  // Resize can increase the scrollable height before an automatic scroll event is delivered.
+  if (followingLatest && position === lastAutoScrollTop) return;
+  followingLatest = conversation.scrollHeight - conversation.clientHeight - position < 3;
 });
 const scrollObserver = new ResizeObserver(scrollToLatest);
 scrollObserver.observe(conversation);
