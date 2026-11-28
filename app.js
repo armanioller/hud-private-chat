@@ -2,6 +2,23 @@ import { copy, languages } from './copy.js';
 import { authorizeHud, openFirebase } from './access.js';
 import { renderTheme, roomKeyPattern } from './theme.js';
 
+// Trystero uses this API when joining a room. Firestorm still ships CEF 118.
+if (typeof Promise.withResolvers !== 'function') {
+  Object.defineProperty(Promise, 'withResolvers', {
+    configurable: true,
+    writable: true,
+    value: function withResolvers() {
+      let resolve;
+      let reject;
+      const promise = new this((accept, decline) => {
+        resolve = accept;
+        reject = decline;
+      });
+      return { promise, resolve, reject };
+    },
+  });
+}
+
 const byId = (id) => document.getElementById(id);
 const readLanguage = byId('language');
 const writingLanguage = byId('writing-language');

@@ -18,19 +18,20 @@ Use as regras em `database.rules.json`. Em um banco compartilhado, o nó `privat
 
 ## Instalação e distribuição da HUD
 
-1. Crie um prim fino e anexe-o à HUD. A mídia usa a face 4, com resolução de 640 × 720.
+1. Crie um prim fino e anexe-o à HUD. A mídia usa a face 4, com resolução de 512 × 512. Use um painel quadrado para conservar a proporção da página.
 2. Em uma cópia privada de `hud.lsl`, preencha `DATABASE_URL`, `API_KEY`, `HUD_EMAIL` e `HUD_PASSWORD`. Use uma conta de serviço distinta da conta de administração. Cole a cópia privada em um script dentro do prim. Ajuste `MEDIA_FACE` se a página aparecer na face errada.
 3. Distribua a HUD inteira e o script com a opção de modificação desmarcada para o próximo proprietário. O script consulta o nome do dono no Second Life, recebe a autorização e abre a página automaticamente. Mantenha a cópia com credenciais fora do repositório público.
 
 Se a mídia ainda não foi criada, o toque do dono no painel também tenta abrir o chat. Depois de criada, a face 4 recebe os cliques pelo navegador do viewer. A barra de controles do Media Prim fica oculta.
 
-### Alça para arrastar
+### Barra de controle
 
-1. Reze o painel e uma caixa fina acima dele. Deixe a caixa sem mídia, com a espessura no eixo X e a face ampla voltada para quem usa a HUD.
-2. Selecione primeiro o painel e depois a caixa. Pressione **Ctrl+L** para ligar os dois com a caixa como prim raiz.
-3. Coloque `hud.drag.lsl` na caixa e mantenha `hud.private.lsl` no painel. Vista o conjunto como HUD. Clique, segure e arraste a caixa para mover os dois prims juntos.
+1. Use a barrinha existente como raiz, com a face 4 voltada para você. Se ainda estiver montando a HUD, reze uma caixa fina acima do painel e deixe a espessura no eixo X.
+2. Crie um cubo chamado `Fundo HUD` e escolha a cor dele. Selecione o cubo e a HUD existente, clicando na barrinha por último, e use **Ctrl+L**. O script ajusta o tamanho do fundo e coloca-o atrás da barrinha.
+3. Aplique `hud-bar.png` à face 4 da barrinha com uma repetição por eixo, rotação zero e deslocamento zero. Use **Mistura alfa** para que a cor do prim `Fundo HUD` apareça pelas áreas transparentes. A opção **Local** do Firestorm permite testar a textura no próprio computador.
+4. Coloque `hud.drag.lsl` na barrinha e `hud.private.lsl` no painel. Vista o conjunto pelo **Canto superior direito**. A HUD mede a largura da janela pelo primeiro toque ao estar anexada a um canto. Se a largura não estiver disponível, usa uma largura conservadora.
 
-Aplique `hud-bar.png` à face 4 da caixa com uma repetição em cada eixo, sem rotação nem deslocamento. O botão com setas à direita recolhe e reabre o painel. Os pontinhos indicam a área de arraste. A opção **Local** no seletor de textura do Firestorm permite testar o PNG no próprio computador.
+Os pontinhos movem a HUD. **−** e **+** ajustam o tamanho dentro dos limites. As setas recolhem o chat atrás da barrinha e reabrem o painel com a mesma animação invertida.
 
 O site usa o identificador do viewer e uma credencial gerada pelo script. Quem abre a URL diretamente pelo navegador comum vê uma instrução para vestir a HUD. A conversa é ao vivo, e cada página mantém apenas as mensagens recentes da própria sessão.
 
