@@ -1,4 +1,5 @@
 // Instale na barra, que deve ser o prim raiz da HUD.
+float DRAG_ALPHA = 0.0; // Opacidade durante o arraste: 0.0 = invisível, 1.0 = opaca.
 string RESTORE_KEY = "chatHud.dragAppearance";
 vector dragAnchor;
 vector dragOrigin;
@@ -13,11 +14,14 @@ restoreBar()
     if (saved == "") return;
 
     list appearance = llCSV2List(saved);
-    llSetLinkPrimitiveParamsFast(LINK_THIS, [
-        PRIM_SIZE, (vector)llList2String(appearance, 0),
-        PRIM_COLOR, (integer)llList2String(appearance, 1),
-        (vector)llList2String(appearance, 2), (float)llList2String(appearance, 3)
-    ]);
+    list rules = [PRIM_SIZE, (vector)llList2String(appearance, 0)];
+    integer i;
+    for (i = 1; i < llGetListLength(appearance); i += 3)
+    {
+        rules += [PRIM_COLOR, (integer)llList2String(appearance, i),
+            (vector)llList2String(appearance, i + 1), (float)llList2String(appearance, i + 2)];
+    }
+    llSetLinkPrimitiveParamsFast(LINK_THIS, rules);
     llLinksetDataDelete(RESTORE_KEY);
 }
 
@@ -49,13 +53,19 @@ default
         if (llDetectedKey(0) != llGetOwner() || dragging) return;
         if (llGetLinkNumber() != LINK_ROOT || llDetectedLinkNumber(0) != LINK_ROOT) return;
 
-        integer face = llDetectedTouchFace(0);
-        if (face == TOUCH_INVALID_FACE) return;
+        if (llDetectedTouchFace(0) == TOUCH_INVALID_FACE) return;
         vector size = llGetScale();
-        vector color = llGetColor(face);
-        float alpha = llGetAlpha(face);
-        string saved = llList2CSV([size, face, color, alpha]);
-        if (llLinksetDataWrite(RESTORE_KEY, saved) != 0) return;
+        list appearance = [size];
+        list rules = [PRIM_SIZE, <size.x, 6.0, 6.0>];
+        integer sides = llGetNumberOfSides();
+        integer face;
+        for (face = 0; face < sides; ++face)
+        {
+            vector color = llGetColor(face);
+            appearance += [face, color, llGetAlpha(face)];
+            rules += [PRIM_COLOR, face, color, DRAG_ALPHA];
+        }
+        if (llLinksetDataWrite(RESTORE_KEY, llList2CSV(appearance)) != 0) return;
 
         dragAnchor = llDetectedTouchPos(0);
         dragOrigin = llGetLocalPos();
@@ -64,10 +74,7 @@ default
         llSetTimerEvent(0.5);
 
         // Enlarge the non-media surface so touch updates follow the cursor across the HUD.
-        llSetLinkPrimitiveParamsFast(LINK_THIS, [
-            PRIM_SIZE, <size.x, 6.0, 6.0>,
-            PRIM_COLOR, face, color, 0.15
-        ]);
+        llSetLinkPrimitiveParamsFast(LINK_THIS, rules);
     }
 
     touch(integer count)
