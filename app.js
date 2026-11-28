@@ -1,4 +1,4 @@
-import { copy, languages } from './copy.js?v=5';
+import { copy, languages } from './copy.js?v=6';
 import { authorizeHud, isBrowserTestOwner, openFirebase } from './access.js?v=5';
 import { renderTheme, roomKeyPattern } from './theme.js';
 
@@ -308,12 +308,13 @@ function addMessage(value, own) {
   const toggle = document.createElement('button');
   element.className = own ? 'message own' : 'message';
   header.className = 'message-meta';
+  header.textContent = value.name;
   body.className = 'message-body';
   body.dir = 'auto';
   note.className = 'translation-note';
   toggle.className = 'translation-button';
   toggle.type = 'button';
-  const message = { ...value, own, element, header, body, note, toggle, results: new Map(), showOriginal: false };
+  const message = { ...value, element, body, note, toggle, results: new Map(), showOriginal: false };
   toggle.addEventListener('click', () => {
     const result = message.results.get(readLanguage.value);
     if (result?.state === 'failed') message.results.delete(readLanguage.value);
@@ -346,7 +347,6 @@ function renderMessage(message) {
   const translated = result?.state === 'ready';
   const failed = result?.state === 'failed';
   const showTranslation = translated && !message.showOriginal;
-  message.header.textContent = message.own ? t('you') : message.name;
   message.body.textContent = showTranslation ? result.text : message.text;
   message.body.lang = showTranslation ? target : message.language;
   message.note.hidden = !translate || translated;
