@@ -31,7 +31,7 @@ showChat(string fragment)
         PRIM_MEDIA_WIDTH_PIXELS, 640,
         PRIM_MEDIA_HEIGHT_PIXELS, 720,
         PRIM_MEDIA_PERMS_INTERACT, PRIM_MEDIA_PERM_OWNER,
-        PRIM_MEDIA_PERMS_CONTROL, PRIM_MEDIA_PERM_OWNER
+        PRIM_MEDIA_PERMS_CONTROL, PRIM_MEDIA_PERM_NONE
     ]);
     if (result != 0) llOwnerSay("Confira a face da mídia. Erro " + (string)result + ".");
     else if (MEDIA_FACE != 0 && llList2String(llGetPrimMediaParams(0, [PRIM_MEDIA_HOME_URL]), 0) == SITE_URL)
