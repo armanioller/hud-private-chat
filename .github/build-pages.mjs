@@ -22,7 +22,7 @@ await mkdir(join(vendor, 'bergamot', 'worker'), { recursive: true });
 const siteFiles = [
   '.nojekyll', 'index.html', 'style.css', 'app.js', 'copy.js', 'translation.js', 'models.json',
   'hud.lsl', 'hud.drag.lsl', 'hud-bar.png', 'hud-cover.png', 'access.js', 'direct.js',
-  'theme.js', 'firebase-config.js', 'hud-alert.js', 'personal-background.js', 'shared-media.js', 'room-chats.js',
+  'theme.js', 'firebase-config.js', 'hud-alert.js', 'personal-background.js', 'shared-media.js', 'room-chats.js', 'youtube-links.js',
 ];
 const notices = ['vendor/bergamot/LICENSE.txt', 'vendor/bergamot/worker/README.md', 'vendor/models/README.md'];
 await Promise.all([

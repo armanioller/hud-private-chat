@@ -134,6 +134,31 @@ button:disabled { opacity: .56; cursor: default; }
 .shared-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .shared-actions button { min-height: 26px; padding: 3px 6px; }
 .shared-actions:has(button:not([hidden])) { margin-top: 4px; }
+.youtube-preview {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 28px;
+  margin-top: 5px;
+  padding: 4px 8px;
+  font-size: .8125rem;
+  text-align: start;
+}
+.youtube-play-icon { color: #fff; background: #ce1729; padding: 0 4px; line-height: 1.25; }
+.youtube-dialog {
+  width: min(500px, calc(100% - 16px));
+  max-width: none;
+  max-height: calc(100% - 16px);
+  padding: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.youtube-dialog::backdrop { background: #000a; }
+#youtube-player iframe { display: block; width: 100%; min-height: 200px; aspect-ratio: 16 / 9; border: 0; background: #000; }
+#youtube-external { display: inline-block; margin-top: 5px; color: var(--link); font-size: .8125rem; }
 .conversation {
   flex: 1;
   min-height: 0;

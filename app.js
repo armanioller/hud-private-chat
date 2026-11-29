@@ -1,4 +1,4 @@
-import { copy, languages } from './copy.js?v=14';
+import { copy, languages } from './copy.js?v=15';
 import { authorizeHud, isBrowserTestOwner, memberName, normalizeMember, openFirebase } from './access.js?v=13';
 import { directTransportKey, endDirectConversation, removeDirectInvite, respondDirect, watchDirectContacts, watchDirectRoom } from './direct.js?v=13';
 import { createRoomChats } from './room-chats.js?v=14';
@@ -6,6 +6,7 @@ import { renderTheme, roomKeyPattern } from './theme.js?v=9';
 import { createHudAlert } from './hud-alert.js?v=13';
 import { createPersonalBackground } from './personal-background.js?v=13';
 import { createSharedMedia, streamMime } from './shared-media.js?v=13';
+import { findYouTubeVideos } from './youtube-links.js?v=15';
 
 // Trystero uses this API when joining a room. Firestorm still ships CEF 118.
 if (typeof Promise.withResolvers !== 'function') {
@@ -49,6 +50,9 @@ const reconnect = byId('reconnect');
 const hudRetry = byId('hud-retry');
 const helpOpen = byId('help-open');
 const helpDialog = byId('help-dialog');
+const youtubeDialog = byId('youtube-dialog');
+const youtubePlayer = byId('youtube-player');
+const youtubeExternal = byId('youtube-external');
 const settingsOpen = byId('settings-open');
 const settingsDialog = byId('settings-dialog');
 const unreadButton = byId('unread-button');
@@ -102,6 +106,7 @@ let attachmentStatusKey = '';
 let attachmentProgress = 0;
 let retainedAttachmentBytes = 0;
 let viewedAttachment;
+let youtubeTrigger;
 let activeAudio;
 let pastedImage;
 let clipboardReadSession;
@@ -275,6 +280,7 @@ async function syncRoom(next) {
   renderPresence();
   if (old) {
     sharedMedia.detach();
+    closeYouTubePlayer();
     old.attachmentUpload?.abort();
     clearAttachments();
     clearPastedImage();
@@ -352,6 +358,7 @@ function stopAccess(status) {
 }
 
 function clearConversation() {
+  closeYouTubePlayer();
   clearAttachments();
   clearPastedImage();
   setAttachmentStatus('');
@@ -1042,7 +1049,7 @@ function stagePastedImage(blob, mime = blob.type) {
 }
 
 function handlePastedImage(event) {
-  if (!isCurrent(session) || directDialog.open || helpDialog.open || attachmentViewer.open) return;
+  if (!isCurrent(session) || directDialog.open || helpDialog.open || attachmentViewer.open || youtubeDialog.open) return;
   const clipboard = event.clipboardData;
   if (!clipboard) return;
   const item = Array.from(clipboard.items).find((entry) => entry.kind === 'file' && clipboardTypes.has(entry.type));
@@ -1127,7 +1134,55 @@ function addMessage(value, own) {
     renderMessage(message);
   });
   element.append(body, note, toggle);
+  for (const video of findYouTubeVideos(value.text)) element.append(createYouTubePreview(video));
   appendMessage(message);
+}
+
+function createYouTubePreview(video) {
+  const button = document.createElement('button');
+  const icon = document.createElement('span');
+  const label = document.createElement('span');
+  button.type = 'button';
+  button.className = 'youtube-preview';
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.setAttribute('aria-controls', 'youtube-dialog');
+  icon.className = 'youtube-play-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = '▶';
+  label.dataset.text = 'youtubePlay';
+  label.textContent = t('youtubePlay');
+  button.append(icon, label);
+  button.addEventListener('click', () => openYouTubePlayer(video, button));
+  return button;
+}
+
+function openYouTubePlayer({ id, start }, trigger) {
+  const embed = new URL(`https://www.youtube-nocookie.com/embed/${id}`);
+  const watch = new URL('https://www.youtube.com/watch');
+  embed.search = new URLSearchParams({ autoplay: '1', playsinline: '1' });
+  watch.searchParams.set('v', id);
+  if (start > 0) {
+    embed.searchParams.set('start', String(start));
+    watch.searchParams.set('t', `${start}s`);
+  }
+
+  const frame = document.createElement('iframe');
+  frame.title = t('youtubeVideo');
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+  frame.allowFullscreen = true;
+  youtubeTrigger = trigger;
+  youtubeExternal.href = watch.href;
+  if (!youtubeDialog.open) youtubeDialog.showModal();
+  frame.src = embed.href;
+  youtubePlayer.replaceChildren(frame);
+}
+
+function closeYouTubePlayer() {
+  if (youtubeDialog.open) youtubeDialog.close();
+  youtubePlayer.replaceChildren();
+  youtubeExternal.removeAttribute('href');
+  youtubeTrigger = undefined;
 }
 
 function createMessageElement(name, own) {
@@ -1279,6 +1334,7 @@ function appendMessage(message) {
 }
 
 function disposeMessage(message) {
+  if (youtubeTrigger && message.element.contains(youtubeTrigger)) closeYouTubePlayer();
   const attachment = message.attachment;
   if (attachment) {
     if (viewedAttachment === message) attachmentViewer.close();
@@ -1412,6 +1468,8 @@ attachmentPreviewRemove.addEventListener('click', () => {
   messageInput.focus();
 });
 attachmentViewerClose.addEventListener('click', () => attachmentViewer.close());
+byId('youtube-close').addEventListener('click', closeYouTubePlayer);
+youtubeDialog.addEventListener('close', () => { if (!youtubeDialog.open) closeYouTubePlayer(); });
 attachmentViewer.addEventListener('close', () => {
   attachmentViewerImage.removeAttribute('src');
   viewedAttachment?.attachment.preview.parentElement?.focus();
