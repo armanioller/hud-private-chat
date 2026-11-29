@@ -190,7 +190,7 @@ button:disabled { opacity: .56; cursor: default; }
 .compose { border-top: 1px solid var(--line); padding: var(--chat-padding); background: var(--surface); }
 .room-switch { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
 .room-switch button { flex: 0 0 auto; min-height: 24px; padding: 2px 6px; font-size: .8rem; }
-.room-switch button[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); }
+#direct-open { font-weight: 650; }
 #direct-open[data-count]:not([data-count=""])::after {
   content: attr(data-count);
   display: inline-block;
@@ -222,20 +222,26 @@ button:disabled { opacity: .56; cursor: default; }
 .direct-dialog::backdrop { background: #0009; }
 .direct-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
 .direct-header h2 { font-size: 1rem; }
-#direct-form label { color: var(--muted); font-size: .8rem; }
+.conversations-dialog { scrollbar-color: var(--scrollbar-color) transparent; overscroll-behavior: contain; }
+.conversations-dialog button:not(.help-button) { min-height: 28px; padding: 3px 6px; font-size: .8125rem; }
+.room-create-form, #direct-form { margin-top: 6px; }
+.room-create-form label, #direct-form label { color: var(--muted); font-size: .8rem; }
 .direct-form-row { display: flex; gap: 5px; margin-top: 4px; }
+.direct-form-row input { flex: 1 1 auto; }
+.direct-form-row button { flex: 0 0 auto; }
 .direct-form-row input, .direct-form-row button, .direct-contacts button { min-height: 30px; }
 .direct-contacts { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
 .direct-contacts li { padding: 5px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.direct-contacts li button { margin-inline-end: 4px; padding: 3px 6px; font-size: .8rem; }
+.direct-contacts li strong { font-size: .925rem; }
 .direct-contact-status { display: block; color: var(--muted); font-size: .8rem; }
-.direct-contact-actions:not(:empty) { margin-top: 4px; }
+.direct-contact-actions:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.room-back { background: transparent; color: var(--link); }
+.room-manage-title { margin: 6px 0 0; font-size: .95rem; overflow-wrap: anywhere; }
+#room-manage-actions:not(:empty) { margin-top: 8px; }
 .settings-dialog h3 { margin: 0 0 4px; font-size: .875rem; }
-.settings-dialog form label, .settings-hint { font-size: .8rem; color: var(--muted); }
+.settings-dialog form label { font-size: .8rem; color: var(--muted); }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .settings-dialog button:not(.help-button), .settings-dialog input:not([type='checkbox']) { min-height: 30px; }
-.settings-check { display: flex; gap: 6px; align-items: center; margin-top: 8px; font-size: .875rem; }
-.settings-check input { flex: 0 0 auto; width: 15px; min-height: 15px; accent-color: var(--accent); }
 .composer-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: calc(var(--chat-gap) + 1px); }
 .composer-tools { display: flex; align-items: center; gap: var(--chat-gap); }
 .unread-button { min-height: 21px; padding: 1px 4px; font-size: .75rem; color: var(--on-accent); background: var(--accent); }

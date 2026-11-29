@@ -5,9 +5,9 @@
 <meta name="referrer" content="no-referrer">
 <title>Administration · Chat HUD</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="../style.css?v=8">
-<link rel="stylesheet" href="./admin.css?v=10">
-<script type="module" src="./admin.js?v=10"></script>
+<link rel="stylesheet" href="../style.css?v=14">
+<link rel="stylesheet" href="./admin.css?v=14">
+<script type="module" src="./admin.js?v=14"></script>
 
 <main class="admin">
   <header class="admin-header">
@@ -43,14 +43,6 @@
       </form>
       <ul id="members"></ul>
       <p id="member-status" class="notice" role="status"></p>
-      <div class="group-settings">
-        <label class="group-toggle" for="group-enabled">
-          <input id="group-enabled" type="checkbox" aria-describedby="group-help" disabled>
-          <span data-admin-copy="groupChat">Group chat</span>
-        </label>
-        <p id="group-help" class="field-help" data-admin-copy="groupHelp">When enabled, any authorized avatar can join the group. Private chats require an accepted invitation.</p>
-        <p id="group-status" class="notice" role="status"></p>
-      </div>
     </section>
 
     <section class="card">

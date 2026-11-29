@@ -1,6 +1,8 @@
 # Chat HUD para Second Life
 
-A mesma página abre a conversa de quem veste a HUD. O script identifica o nome de usuário do avatar. O acesso é liberado quando esse nome consta na lista do administrador. Cada participante escolhe português, inglês ou espanhol para ler. O chat envia mensagens por WebRTC, e o Bergamot traduz no navegador embutido. No Grupo, quem permite o Google Tradutor também pode autorizar a tradução das próprias mensagens pelo Google para quem ativar a mesma preferência. Se a solicitação falhar, o tradutor do viewer entra em ação.
+A mesma página abre a lista de conversas de quem veste a HUD. O script identifica o avatar e libera o acesso quando o nome de usuário consta na lista do administrador. Em **Conversas**, um avatar autorizado pode criar uma conversa com nome e convidar outras pessoas. Os convidados aceitam na própria HUD. Quem criou a conversa gerencia os convites e participantes.
+
+As conversas de duas pessoas já existentes aparecem na mesma lista. Cada participante escolhe português, inglês ou espanhol para ler. O chat envia mensagens por WebRTC, e o Bergamot traduz no navegador embutido.
 
 ## Administração
 
