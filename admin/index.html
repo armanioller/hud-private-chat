@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../style.css?v=14">
 <link rel="stylesheet" href="./admin.css?v=14">
-<script type="module" src="./admin.js?v=14"></script>
+<script type="module" src="./admin.js?v=19"></script>
 
 <main class="admin">
   <header class="admin-header">
@@ -45,99 +45,6 @@
       <p id="member-status" class="notice" role="status"></p>
     </section>
 
-    <section class="card">
-      <h2 data-admin-copy="appearance">Appearance</h2>
-      <form id="theme-form">
-        <label for="title" data-admin-copy="title">Title</label>
-        <input id="title" maxlength="48" required value="Chat HUD">
-        <div class="theme-fields">
-          <label for="mode">
-            <span data-admin-copy="theme">Theme</span>
-            <select id="mode">
-              <option value="dark" data-admin-copy="dark">Dark</option>
-              <option value="light" data-admin-copy="light">Light</option>
-            </select>
-          </label>
-          <label for="text-size">
-            <span data-admin-copy="textSize">Text size</span>
-            <input id="text-size" type="number" step="1" min="14" max="22" value="16">
-          </label>
-          <label for="density">
-            <span data-admin-copy="spacing">Spacing</span>
-            <select id="density">
-              <option value="compact" data-admin-copy="compact">Compact</option>
-              <option value="comfortable" data-admin-copy="comfortable">Comfortable</option>
-            </select>
-          </label>
-        </div>
-        <fieldset>
-          <legend data-admin-copy="colors">Colors</legend>
-          <div class="theme-colors">
-            <label for="page-color">
-              <span data-admin-copy="pageColor">Page</span>
-              <input id="page-color" type="color" value="#121614">
-            </label>
-            <label for="surface-color">
-              <span data-admin-copy="panelsColor">Panels</span>
-              <input id="surface-color" type="color" value="#1b211d">
-            </label>
-            <label for="text-color">
-              <span data-admin-copy="textColor">Text</span>
-              <input id="text-color" type="color" value="#f3f5ee">
-            </label>
-            <label for="accent">
-              <span data-admin-copy="accent">Accent</span>
-              <input id="accent" type="color" value="#cef477">
-            </label>
-            <label for="bar-color">
-              <span data-admin-copy="hudBar">HUD bar</span>
-              <input id="bar-color" type="color" value="#c2df99">
-            </label>
-            <label for="scrollbar-color">
-              <span data-admin-copy="scrollbar">Scrollbar</span>
-              <input id="scrollbar-color" type="color" value="#cef477">
-            </label>
-          </div>
-          <div class="color-actions">
-            <button id="bar-use-accent" class="text-button" type="button" data-admin-copy="barUseAccent">Use accent on the HUD bar</button>
-            <button id="scrollbar-use-accent" class="text-button" type="button" data-admin-copy="scrollbarUseAccent">Use accent on the scrollbar</button>
-            <button id="theme-reset-colors" class="text-button" type="button" data-admin-copy="resetColors">Restore default colors</button>
-          </div>
-        </fieldset>
-        <label for="background-image" data-admin-copy="backgroundImage">Background image</label>
-        <input id="background-image" type="url" inputmode="url" maxlength="500" spellcheck="false"
-          placeholder="https://..." aria-describedby="background-image-help">
-        <p id="background-image-help" class="field-help" data-admin-copy="backgroundHelp">Paste a direct HTTPS link to the image.</p>
-        <label class="opacity-control" for="background-opacity">
-          <span data-admin-copy="imageOpacity">Image visibility</span>
-          <input id="background-opacity" type="range" min="0" max="100" value="25">
-          <output id="background-opacity-value" for="background-opacity">25%</output>
-        </label>
-        <div id="preview" class="preview" role="group" aria-label="HUD preview" data-admin-label="preview">
-          <div class="preview-bar" aria-hidden="true"></div>
-          <div class="preview-hud">
-            <div class="preview-chat">
-              <div class="preview-scroll" tabindex="0" role="region" aria-label="Conversation preview" data-admin-label="conversationPreview">
-                <strong data-room-title>Chat HUD</strong>
-                <article class="message">
-                  <p class="message-meta">armani.oller</p>
-                  <p class="message-body" data-admin-copy="previewQuestion">See you in Second Life?</p>
-                </article>
-                <article class="message own">
-                  <p class="message-meta">morgan</p>
-                  <p class="message-body" data-admin-copy="previewReply">See you there!</p>
-                </article>
-              </div>
-            </div>
-            <div class="preview-compose" aria-hidden="true">
-              <span class="preview-field" data-admin-copy="messagePlaceholder">Type a message</span>
-              <span class="preview-button" data-admin-copy="send">Send</span>
-            </div>
-          </div>
-        </div>
-        <button id="theme-save" class="primary" type="submit" data-admin-copy="saveTheme">Save appearance</button>
-      </form>
-      <p id="theme-status" class="notice" role="status"></p>
-    </section>
+
   </div>
 </main>

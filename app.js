@@ -1,14 +1,14 @@
-import { copy, languages } from './copy.js?v=18';
+import { copy, languages } from './copy.js?v=19';
 import { authorizeHud, isBrowserTestOwner, memberName, normalizeMember, openFirebase } from './access.js?v=13';
 import { directTransportKey, endDirectConversation, removeDirectInvite, respondDirect, watchDirectContacts, watchDirectRoom } from './direct.js?v=13';
 import { createRoomChats } from './room-chats.js?v=14';
-import { renderTheme, roomKeyPattern } from './theme.js?v=9';
+import { renderTheme, normalizeTheme, normalizeBackgroundImage, themeColors, roomKeyPattern } from './theme.js?v=9';
 import { createHudAlert } from './hud-alert.js?v=18';
-import { createPersonalBackground } from './personal-background.js?v=13';
+import { createPersonalBackground } from './personal-background.js?v=19';
 import { createSharedMedia, streamMime } from './shared-media.js?v=18';
 import { findYouTubeVideos } from './youtube-links.js?v=15';
 import { createGamesPanel } from './games-ui.js?v=18';
-import { createWhiteboardPanel } from './whiteboard-ui.js?v=17';
+import { createWhiteboardPanel } from './whiteboard-ui.js?v=19';
 
 // Trystero uses this API when joining a room. Firestorm still ships CEF 118.
 if (typeof Promise.withResolvers !== 'function') {
@@ -162,7 +162,99 @@ const gamesPanel = createGamesPanel({ t, avatarLabel, onPending(count) {
   unreadGameInvites = gamesPanel.open && pageHasAttention() ? 0 : count;
   renderUnread();
 } });
-const whiteboardPanel = createWhiteboardPanel();
+const whiteboardPanel = createWhiteboardPanel({ t });
+
+let quoteDraft;
+let appearanceOwner;
+let myTheme;
+function savedValue(key, fallback) {
+  try { return JSON.parse(preference(key)) ?? fallback; } catch { return fallback; }
+}
+
+const themeFields = { mode: 'my-mode', accent: 'my-accent', barColor: 'my-bar', scrollbarColor: 'my-scroll', pageColor: 'my-page', surfaceColor: 'my-panel', textColor: 'my-ink', textSize: 'my-size' };
+function applyAppearance(values) {
+  myTheme = normalizeTheme(values);
+  renderTheme(myTheme);
+  const colors = themeColors(myTheme);
+  for (const [field, id] of Object.entries(themeFields)) byId(id).value = myTheme[field] ?? colors[field];
+  const link = byId('apply-bar');
+  link.hidden = !embeddedViewer;
+  link.href = 'secondlife:///app/chat/578931427/color-' + colors.barColor.slice(1);
+}
+for (const [field, id] of Object.entries(themeFields)) byId(id).addEventListener('input', () => {
+  if (!appearanceOwner) return;
+  applyAppearance({ ...myTheme, [field]: byId(id).value });
+  preference('chat-hud.theme.' + appearanceOwner, JSON.stringify(myTheme));
+});
+
+byId('theme-reset').addEventListener('click', () => {
+  if (!appearanceOwner) return;
+  applyAppearance({});
+  preference('chat-hud.theme.' + appearanceOwner, '{}');
+});
+
+function roomFlag(context, id, flag) {
+  return preference('chat-hud.' + context.self + '.' + flag + '.' + id) === '1';
+}
+function flagActions(context, row, actions, id) {
+  row.dataset.pinned = String(roomFlag(context, id, 'pin'));
+  for (const [flag, off] of [['pin', 'unpin'], ['mute', 'unmute']]) {
+    const active = roomFlag(context, id, flag);
+    const button = roomAction(context, active ? off : flag, () => {
+      preference('chat-hud.' + context.self + '.' + flag + '.' + id, active ? '0' : '1');
+      renderDirect();
+    });
+    button.setAttribute('aria-pressed', String(active));
+    actions.append(button);
+  }
+}
+function validWall(wall) {
+  return wall && Number.isSafeInteger(wall.version) && wall.version > 0 && wall.version < 1e15
+    && typeof wall.author === 'string' && /^[a-z0-9_~.-]{1,63}$/i.test(wall.author)
+    && (wall.url === '' || Boolean(normalizeBackgroundImage(wall.url)));
+}
+function displayWall(active) {
+  const url = active?.wall?.url;
+  const style = document.querySelector('.hud').style;
+  if (url) style.setProperty('--room-wall', 'url(' + JSON.stringify(url) + ')');
+  else style.removeProperty('--room-wall');
+  byId('wall-url').value = url ?? '';
+}
+function mergeWall(active, wall) {
+  if (!validWall(wall)) return;
+  const old = active.wall;
+  if (old && (old.version > wall.version || (old.version === wall.version && (old.author > wall.author || (old.author === wall.author && old.url >= wall.url))))) return;
+  active.wall = { version: wall.version, author: wall.author, url: wall.url };
+  preference(active.wallKey, JSON.stringify(active.wall));
+  displayWall(active);
+}
+async function changeWall(url) {
+  const active = session;
+  if (!isCurrent(active)) return;
+  const wall = { url, version: Math.max(Date.now(), (active.wall?.version ?? 0) + 1), author: active.name };
+  mergeWall(active, wall);
+  try {
+    await active.channel.send({ type: 'wall', name: active.name, wall });
+    if (isCurrent(active)) byId('wall-status').textContent = t('wallSaved');
+  } catch {
+    if (isCurrent(active)) byId('wall-status').textContent = t('sendFailed');
+  }
+}
+byId('room-wall').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const url = normalizeBackgroundImage(byId('wall-url').value);
+  if (url) void changeWall(url);
+  else byId('wall-status').textContent = t('backgroundInvalid');
+});
+byId('wall-remove').addEventListener('click', () => void changeWall(''));
+
+function setQuote(quote) {
+  quoteDraft = quote;
+  const preview = byId('reply-draft');
+  preview.hidden = !quote;
+  preview.firstElementChild.textContent = quote ? avatarLabel(quote.name) + ' · ' + quote.text : '';
+}
+byId('reply-cancel').addEventListener('click', () => { setQuote(null); messageInput.focus(); });
 
 function t(key) {
   return copy[readLanguage.value]?.[key] ?? copy.en[key] ?? '';
@@ -195,7 +287,7 @@ function renderUnread() {
   unreadButton.hidden = unreadMessages === 0;
   unreadButton.textContent = t(unreadMessages === 1 ? 'oneUnreadMessage' : 'unreadMessages').replace('{count}', unreadMessages);
   const unreadInvites = pendingConversationInvites.filter((id) => !seenConversationInvites.has(id)).length;
-  hudAlert.setUnread(Math.min(999, unreadMessages + unreadInvites + unreadGameInvites));
+  hudAlert.setUnread(Math.min(999, unreadInvites + (directContext && roomFlag(directContext, directContext.roomId || directContext.peer, 'mute') ? 0 : unreadMessages + unreadGameInvites)));
 }
 
 function markMessagesRead() {
@@ -350,6 +442,8 @@ async function syncRoom(next) {
   const old = session;
   session = undefined;
   renderPresence();
+  displayWall(null);
+  byId('wall-status').textContent = '';
   if (old) {
     sharedMedia.detach();
     gamesPanel.detach();
@@ -372,6 +466,10 @@ async function syncRoom(next) {
   const channel = room.makeAction('hud-chat-v2');
   const attachmentChannel = room.makeAction('hud-media-v1', { kind: 'request' });
   const joined = { ...next, room, channel, attachmentChannel, networkIssue: false, sending: false };
+  joined.wallKey = 'chat-hud.wall.' + joined.name + '.' + (joined.roomId ?? joined.key);
+  const cachedWall = savedValue(joined.wallKey, null);
+  if (validWall(cachedWall)) joined.wall = cachedWall;
+  displayWall(joined);
   session = joined;
   messageInput.readOnly = false;
   const isPeer = (name) => {
@@ -384,12 +482,17 @@ async function syncRoom(next) {
   const sendProfile = (peerId, reply) => {
     if (!isCurrent(joined) || !peerId) return;
     const displayName = directContext?.displayNames.get(normalizeMember(joined.name)) ?? '';
-    void channel.send({ type: 'profile', name: joined.name, displayName, reply }, { target: peerId }).catch(() => {});
+    void channel.send({ type: 'profile', name: joined.name, displayName, reply, wall: joined.wall }, { target: peerId }).catch(() => {});
   };
   channel.onReceive(({ byteLength }) => byteLength <= 4096);
   channel.onMessage((value, { peerId }) => {
     if (!isCurrent(joined) || !validAuthor(value?.name) || !isPeer(value.name)) return;
+    if (value.type === 'wall') {
+      if (value.wall?.author === value.name) mergeWall(joined, value.wall);
+      return;
+    }
     if (value.type === 'profile') {
+      mergeWall(joined, value.wall);
       rememberAvatarName(value.name, value.displayName);
       if (value.reply === true) sendProfile(peerId, false);
       return;
@@ -432,6 +535,9 @@ async function syncRoom(next) {
 }
 
 function stopAccess(status) {
+  appearanceOwner = undefined;
+  personalBackground.bind('');
+  applyAppearance({});
   unsubscribe?.();
   unsubscribe = undefined;
   clearTimeout(expiryTimer);
@@ -443,6 +549,7 @@ function stopAccess(status) {
 }
 
 function clearConversation() {
+  setQuote(null);
   closeYouTubePlayer();
   clearAttachments();
   clearPastedImage();
@@ -466,7 +573,15 @@ function applyRoom(config, service, name, displayName = '') {
     showStatus('roomPending');
     return false;
   }
-  renderTheme(config.theme);
+  if (appearanceOwner !== name) {
+    appearanceOwner = name;
+    applyAppearance(savedValue('chat-hud.theme.' + name, {}));
+    personalBackground.bind(name);
+    readLanguage.value = [preference(readLanguageKey + '.' + name), ...deviceLanguages].find(lang => languages.includes(lang)) ?? 'en';
+    const writing = preference(writeLanguageKey + '.' + name);
+    writingLanguage.value = languages.includes(writing) ? writing : readLanguage.value;
+    renderLanguage();
+  }
   const context = attachDirectContext(service, name);
   if (displayName) context.displayNames.set(context.self, displayName);
   const epochChanged = context.directEpoch !== directEpoch;
@@ -706,7 +821,7 @@ function renderDirect() {
     ...chats.sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || a.title.localeCompare(b.title))
       .map((chat) => roomChatItem(context, chat)),
     ...known.map(([other, contact]) => directContactItem(context, other, contact.room)),
-  ]);
+  ].sort((a, b) => Number(b.dataset.pinned === 'true') - Number(a.dataset.pinned === 'true')));
 }
 
 function roomAction(context, label, action) {
@@ -738,6 +853,7 @@ function roomChatItem(context, chat) {
   } else {
     actions.append(roomAction(context, 'directOpen', () => chooseRoomChat(context, chat.id)));
   }
+  if (chat.status === 'accepted') flagActions(context, row, actions, chat.id);
   row.append(title, status, actions);
   return row;
 }
@@ -821,6 +937,7 @@ function directContactItem(context, peer, room) {
     status.textContent = t(declined ? 'directDeclined' : 'directPending');
     if (context.canRemove) button(declined ? 'directRemoveInvite' : 'directCancelInvite', () => { void removeInvite(context, peer, room); });
   }
+  if (room.status === 'accepted') flagActions(context, li, actions, peer);
   li.append(name, status, actions);
   return li;
 }
@@ -1216,7 +1333,7 @@ async function sendMessage(event) {
   if (!isCurrent(active) || sendButton.disabled || !text) return;
   const value = {
     name: active.name, displayName: directContext.displayNames.get(normalizeMember(active.name)),
-    text, language: writingLanguage.value,
+    text, language: writingLanguage.value, ...(quoteDraft ? { quote: quoteDraft } : {}),
   };
   sendStatus = '';
   byId('send-status').textContent = '';
@@ -1227,6 +1344,7 @@ async function sendMessage(event) {
     await active.channel.send(value);
     if (!isCurrent(active)) return;
     messageInput.value = '';
+    setQuote(null);
     addMessage(value, true);
   } catch (error) {
     console.warn(error);
@@ -1244,7 +1362,12 @@ async function sendMessage(event) {
 }
 
 function addMessage(value, own) {
-  const element = createMessageElement(value.name, own);
+  const element = createMessageElement(value.name, own, value.text);
+  if (validAuthor(value.quote?.name) && typeof value.quote.text === 'string' && value.quote.text.length <= 160) {
+    const quoted = document.createElement('blockquote');
+    quoted.textContent = avatarLabel(value.quote.name) + ' · ' + value.quote.text;
+    element.append(quoted);
+  }
   const body = document.createElement('p');
   const note = document.createElement('small');
   const toggle = document.createElement('button');
@@ -1332,19 +1455,29 @@ function closeYouTubePlayer() {
   youtubeTrigger = undefined;
 }
 
-function createMessageElement(name, own) {
+function createMessageElement(name, own, excerpt) {
   const element = document.createElement('article');
   const header = document.createElement('p');
   element.className = own ? 'message own' : 'message';
   header.className = 'message-meta';
   header.dir = 'auto';
   header.textContent = avatarLabel(name);
-  element.append(header);
+  const reply = document.createElement('button');
+  reply.type = 'button';
+  reply.className = 'reply-action';
+  reply.dataset.label = 'quote';
+  reply.setAttribute('aria-label', t('quote'));
+  reply.textContent = '↩';
+  reply.addEventListener('click', () => {
+    setQuote({ name, text: excerpt.slice(0, 160) });
+    messageInput.focus();
+  });
+  element.append(reply, header);
   return element;
 }
 
 function addAttachment({ name, filename, mime }, bytes, own) {
-  const element = createMessageElement(name, own);
+  const element = createMessageElement(name, own, filename);
   element.classList.add('attachment');
   const content = document.createElement('div');
   const download = document.createElement('a');
@@ -1569,12 +1702,12 @@ const scrollObserver = new ResizeObserver(scrollToLatest);
 scrollObserver.observe(conversation);
 scrollObserver.observe(messageList);
 readLanguage.addEventListener('change', () => {
-  preference(readLanguageKey, readLanguage.value);
+  preference(appearanceOwner ? readLanguageKey + '.' + appearanceOwner : readLanguageKey, readLanguage.value);
   messages.forEach((message) => { message.showOriginal = false; });
   renderLanguage();
   scrollToLatest();
 });
-writingLanguage.addEventListener('change', () => { preference(writeLanguageKey, writingLanguage.value); });
+writingLanguage.addEventListener('change', () => { preference(appearanceOwner ? writeLanguageKey + '.' + appearanceOwner : writeLanguageKey, writingLanguage.value); });
 unreadButton.addEventListener('click', () => {
   followingLatest = true;
   scrollToLatest();
@@ -1589,7 +1722,11 @@ byId('games-open').addEventListener('click', () => markVisibleNotificationsRead(
 document.addEventListener('close', () => markVisibleNotificationsRead(), true);
 document.addEventListener('visibilitychange', () => markVisibleNotificationsRead());
 window.addEventListener('focus', () => markVisibleNotificationsRead());
-settingsOpen.addEventListener('click', () => settingsDialog.showModal());
+settingsOpen.addEventListener('click', () => {
+  byId('room-wall').hidden = !directContext?.chatVisible || !isCurrent(session);
+  displayWall(session);
+  settingsDialog.showModal();
+});
 byId('settings-close').addEventListener('click', () => settingsDialog.close());
 settingsDialog.addEventListener('close', () => settingsOpen.focus());
 byId('compose').addEventListener('submit', sendMessage);

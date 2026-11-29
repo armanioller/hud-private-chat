@@ -53,7 +53,8 @@ export function createPersonalBackground({ t, validateImage }) {
   let objectUrl;
   let selected;
   let busy = false;
-  let changed = false;
+  let user = '';
+  let revision = 0;
   let status;
 
   function render() {
@@ -78,15 +79,19 @@ export function createPersonalBackground({ t, validateImage }) {
   }
 
   async function change(getBackground) {
-    if (busy) return;
-    busy = changed = true;
+    if (busy || !user) return;
+    const generation = ++revision;
+    const key = user;
+    busy = true;
     status = undefined;
     render();
     try {
       const next = await getBackground();
+      if (generation !== revision) return;
       show(next);
       try {
-        await backgroundStore('readwrite', (store) => next ? store.put(next, 'background') : store.delete('background'));
+        await backgroundStore('readwrite', (store) => next ? store.put(next, key) : store.delete(key));
+        if (generation !== revision) return;
         status = next ? 'backgroundApplied' : 'backgroundRestored';
       } catch {
         status = 'backgroundSessionOnly';
@@ -94,8 +99,7 @@ export function createPersonalBackground({ t, validateImage }) {
     } catch {
       status = 'backgroundInvalid';
     } finally {
-      busy = false;
-      render();
+      if (generation === revision) { busy = false; render(); }
     }
   }
 
@@ -114,10 +118,19 @@ export function createPersonalBackground({ t, validateImage }) {
     if (file) void change(() => preparePhoto(file, validateImage));
   });
   reset.addEventListener('click', () => { void change(() => undefined); });
-  void backgroundStore('readonly', (store) => store.get('background')).then((saved) => {
-    if (!changed && (saved instanceof Blob || typeof saved === 'string')) show(saved);
+  function bind(name) {
+    if (user === name) return;
+    user = name;
+    const generation = ++revision;
+    busy = false;
+    status = undefined;
+    show(undefined);
     render();
-  }).catch(render);
+    if (name) void backgroundStore('readonly', store => store.get(name)).then(saved => {
+      if (revision === generation && (saved instanceof Blob || typeof saved === 'string')) show(saved);
+      render();
+    }).catch(render);
+  }
   render();
-  return { render };
+  return { render, bind };
 }

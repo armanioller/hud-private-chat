@@ -6,7 +6,6 @@ string HUD_EMAIL = "";
 string HUD_PASSWORD = "";
 string STARTUP_TEXTURE = "c1ae4dfe-7cce-9b75-e9f7-816cdfa959e2"; // Capa na face do chat.
 integer MEDIA_FACE = 4;
-integer THEME_INTERVAL = 3;
 integer UNREAD_INTERVAL = 3;
 integer UNREAD_FAST_SECONDS = 5;
 integer GRANT_INTERVAL = 14400;
@@ -17,11 +16,9 @@ integer RECONNECT_INTERVAL = 10;
 string BAR_COLOR_KEY = "chatHud.barColor";
 string UNREAD_KEY = "chatHud.unread";
 integer UNREAD_PANEL_OPEN_MESSAGE = 0x485544;
-string DEFAULT_ACCENT = "#cef477";
 
 key loginRequest = NULL_KEY;
 key grantRequest = NULL_KEY;
-key themeRequest = NULL_KEY;
 key readyRequest = NULL_KEY;
 key unreadRequest = NULL_KEY;
 string pendingCode;
@@ -32,11 +29,9 @@ key avatar;
 integer approved;
 integer tokenUntil;
 integer grantAt;
-integer themeAt;
 integer unreadAt;
 integer unreadFastUntil;
 integer retryAt;
-integer readingAccent;
 integer probeFirstGrant;
 integer probeAt;
 integer reconnectListen;
@@ -93,13 +88,6 @@ showChat(string fragment)
     }
 }
 
-requestColor(string field)
-{
-    themeRequest = llHTTPRequest(DATABASE_URL + "/privateChatHud/room/theme/" + field + ".json?auth=" + llEscapeURL(authToken),
-        [HTTP_METHOD, "GET"], "");
-    if (themeRequest == NULL_KEY) themeAt = llGetUnixTime() + 40;
-}
-
 requestUnread(integer now)
 {
     unreadAt = now + UNREAD_INTERVAL;
@@ -116,9 +104,8 @@ poll()
     integer now = llGetUnixTime();
     integer needsGrant = now >= grantAt;
     integer needsProbe = probeCode != "" && now >= probeAt;
-    integer needsTheme = approved && themeRequest == NULL_KEY && now >= themeAt;
     integer needsUnread = approved && activeCode != "" && unreadRequest == NULL_KEY && now >= unreadAt;
-    if (now < retryAt || (!needsGrant && !needsProbe && !needsTheme && !needsUnread)) return;
+    if (now < retryAt || (!needsGrant && !needsProbe && !needsUnread)) return;
     if (authToken == "" || now >= tokenUntil)
     {
         string credentials = llList2Json(JSON_OBJECT, ["email", HUD_EMAIL, "password", HUD_PASSWORD]);
@@ -139,12 +126,6 @@ poll()
             return;
         }
         if (needsUnread) requestUnread(now);
-        if (needsTheme)
-        {
-            themeAt = now + THEME_INTERVAL;
-            readingAccent = FALSE;
-            requestColor("barColor");
-        }
         return;
     }
 
@@ -170,7 +151,6 @@ stop()
     reconnectListen = 0;
     loginRequest = NULL_KEY;
     grantRequest = NULL_KEY;
-    themeRequest = NULL_KEY;
     readyRequest = NULL_KEY;
     unreadRequest = NULL_KEY;
     pendingCode = "";
@@ -180,7 +160,6 @@ stop()
     avatar = NULL_KEY;
     approved = FALSE;
     grantAt = 0;
-    themeAt = 0;
     unreadAt = 0;
     unreadFastUntil = 0;
     retryAt = 0;
@@ -206,7 +185,7 @@ start()
     }
     avatar = llGetOwner();
     probeFirstGrant = TRUE;
-    reconnectListen = llListen(RECONNECT_CHANNEL, "", avatar, RECONNECT_COMMAND);
+    reconnectListen = llListen(RECONNECT_CHANNEL, "", avatar, "");
     llSetTimerEvent(1.0);
     poll();
 }
@@ -221,7 +200,6 @@ reconnect()
     probeFirstGrant = FALSE;
     probeCode = "";
     readyRequest = NULL_KEY;
-    themeRequest = NULL_KEY;
     retryAt = 0;
     grantAt = 0;
     poll();
@@ -258,7 +236,11 @@ default
 
     changed(integer flags)
     {
-        if (flags & CHANGED_OWNER) llResetScript();
+        if (flags & CHANGED_OWNER)
+        {
+            llLinksetDataDelete(BAR_COLOR_KEY);
+            llResetScript();
+        }
     }
 
     timer() { poll(); }
@@ -275,7 +257,16 @@ default
 
     listen(integer channel, string name, key id, string message)
     {
-        if (channel == RECONNECT_CHANNEL && id == llGetOwner() && message == RECONNECT_COMMAND) reconnect();
+        if (channel != RECONNECT_CHANNEL || id != llGetOwner()) return;
+        if (message == RECONNECT_COMMAND) reconnect();
+        else if (approved && llStringLength(message) == 12 && llGetSubString(message, 0, 5) == "color-")
+        {
+            string color = llToLower(llGetSubString(message, 6, -1));
+            integer i;
+            for (i = 0; i < 6; ++i)
+                if (llSubStringIndex("0123456789abcdef", llGetSubString(color, i, i)) < 0) return;
+            llLinksetDataWrite(BAR_COLOR_KEY, "#" + color);
+        }
     }
 
     http_response(key request, integer status, list metadata, string body)
@@ -355,30 +346,6 @@ default
                 if (status == 401 || status == 403) llLinksetDataDelete(UNREAD_KEY);
                 unreadAt = now + 5;
                 if (status == 420 || status == 429) unreadAt = now + 20;
-            }
-        }
-        else if (request == themeRequest)
-        {
-            themeRequest = NULL_KEY;
-            if (status != 200)
-            {
-                themeAt = now + 60;
-                return;
-            }
-            if (body == "null")
-            {
-                if (!readingAccent)
-                {
-                    readingAccent = TRUE;
-                    requestColor("accent");
-                }
-                else llLinksetDataDelete(BAR_COLOR_KEY);
-            }
-            else if (llStringLength(body) == 9 && llGetSubString(body, 0, 1) == "\"#" && llGetSubString(body, -1, -1) == "\"")
-            {
-                string color = llGetSubString(body, 1, -2);
-                if (readingAccent && llToLower(color) == DEFAULT_ACCENT) llLinksetDataDelete(BAR_COLOR_KEY);
-                else llLinksetDataWrite(BAR_COLOR_KEY, color);
             }
         }
     }

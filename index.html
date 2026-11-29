@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <title>Chat HUD · Second Life</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=18">
-<script type="module" src="./app.js?v=18"></script>
+<link rel="stylesheet" href="./style.css?v=19">
+<script type="module" src="./app.js?v=19"></script>
 
 <main class="hud">
   <section id="welcome" class="welcome" aria-labelledby="welcome-title" data-loading="true">
@@ -113,6 +113,7 @@
         <button id="attachment-preview-send" class="primary" type="button" data-text="sendPastedImage">Send image</button>
         <button id="attachment-preview-remove" class="text-button" type="button" data-label="removeAttachmentPreview" aria-label="Remove attachment">×</button>
       </div>
+      <div id="reply-draft" hidden><span></span> <button type="button" id="reply-cancel" data-label="cancelQuote">×</button></div>
       <div class="composer-row">
         <button id="attach" class="attach-button" type="button" data-label="attachLabel" aria-label="Share an image, audio or video" disabled>
           <span class="paperclip-icon" aria-hidden="true"></span>
@@ -168,6 +169,7 @@
   <dialog id="whiteboard-dialog" class="direct-dialog whiteboard-dialog" aria-labelledby="whiteboard-title">
     <header class="direct-header">
       <h2 id="whiteboard-title" data-text="whiteboardTitle">Whiteboard</h2>
+      <button id="board-minimize" type="button" class="help-button" data-label="minBoard">−</button>
       <button id="whiteboard-close" class="help-button" type="button" data-label="whiteboardClose" aria-label="Back to chat" autofocus>×</button>
     </header>
     <div class="whiteboard-tools">
@@ -204,6 +206,24 @@
       <h2 id="settings-title" data-text="settingsOpen">Chat settings</h2>
       <button id="settings-close" class="help-button" type="button" data-label="settingsClose" aria-label="Close chat settings">×</button>
     </header>
+    <section class="my-theme">
+      <h3 data-text="myTheme">My HUD</h3>
+      <label><span data-text="mode">Theme</span><select id="my-mode"><option value="dark" data-text="darkMode">Dark</option><option value="light" data-text="lightMode">Light</option></select></label>
+      <label><span data-text="accent">Accent</span><input id="my-accent" type="color"></label>
+      <label><span data-text="barTint">HUD bar</span><input id="my-bar" type="color"></label>
+      <label><span data-text="scrollTint">Scrollbar</span><input id="my-scroll" type="color"></label>
+      <label><span data-text="pageTint">Page</span><input id="my-page" type="color"></label>
+      <label><span data-text="panelTint">Panels</span><input id="my-panel" type="color"></label>
+      <label><span data-text="inkTint">Text</span><input id="my-ink" type="color"></label>
+      <label><span data-text="fontSize">Text size</span><input id="my-size" type="range" min="14" max="22"></label>
+      <button type="button" id="theme-reset" data-text="resetTheme">Reset theme</button>
+      <a id="apply-bar" class="text-button" data-text="applyBar" hidden>Apply color to HUD bar</a>
+    </section>
+    <form id="room-wall" hidden><h3 data-text="roomWall">Conversation background</h3>
+      <label><span data-text="backgroundLink">HTTPS image link</span><input id="wall-url" type="url" maxlength="500"></label>
+      <button data-text="backgroundApply">Apply</button> <button id="wall-remove" type="button" data-text="removeWall">Remove</button>
+      <p id="wall-status" role="status"></p>
+    </form>
     <section aria-labelledby="personal-background-title">
       <h3 id="personal-background-title" data-text="backgroundTitle">My chat background</h3>
       <form id="personal-background-form">

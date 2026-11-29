@@ -3,7 +3,7 @@ import { createWhiteboardSession } from './whiteboard-session.js?v=17';
 const framePointLimit = 31;
 const clamp = (value) => Math.round(Math.min(1, Math.max(0, value)) * 10000) / 10000;
 
-export function createWhiteboardPanel() {
+export function createWhiteboardPanel({ t }) {
   const byId = (id) => document.getElementById(id);
   const entry = byId('whiteboard-open');
   const dialog = byId('whiteboard-dialog');
@@ -103,10 +103,20 @@ export function createWhiteboardPanel() {
     undo.disabled = !canUndo;
   }
 
+  function minimized(value) {
+    entry.dataset.text = value ? 'resumeBoard' : 'whiteboardTitle';
+    entry.textContent = t(entry.dataset.text);
+  }
   entry.addEventListener('click', () => {
     if (!attached || !context || dialog.open) return;
+    minimized(false);
     dialog.showModal();
     schedulePaint();
+  });
+  byId('board-minimize').addEventListener('click', () => {
+    dialog.close();
+    minimized(true);
+    document.getElementById('message').focus();
   });
   byId('whiteboard-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => endGesture());
@@ -156,6 +166,7 @@ export function createWhiteboardPanel() {
     },
     detach() {
       attached = false;
+      minimized(false);
       endGesture(false);
       if (dialog.open) dialog.close();
       network.detach();

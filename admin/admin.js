@@ -1,5 +1,5 @@
 import { isBrowserTestOwner, memberName, normalizeMember, openFirebase } from '../access.js?v=5';
-import { defaultTheme, newRoomKey, normalizeBackgroundImage, normalizeTheme, renderTheme, themeColors } from '../theme.js?v=8';
+import { defaultTheme, newRoomKey } from '../theme.js?v=8';
 import { adminCopy } from './copy.js?v=14';
 
 const byId = (id) => document.getElementById(id);
@@ -7,26 +7,13 @@ const adminStatus = byId('admin-status');
 const login = byId('login');
 const panel = byId('panel');
 const memberList = byId('members');
-const themeForm = byId('theme-form');
 const submitLogin = byId('submit-login');
-const submitTheme = byId('theme-save');
-const backgroundImage = byId('background-image');
 const languageSelect = byId('admin-language');
-const colorInputs = {
-  pageColor: byId('page-color'),
-  surfaceColor: byId('surface-color'),
-  textColor: byId('text-color'),
-  barColor: byId('bar-color'),
-  scrollbarColor: byId('scrollbar-color'),
-};
 const testLogin = new URLSearchParams(location.search).get('teste') === '1';
 const validationInputs = {
   email: 'emailInvalid',
   password: 'passwordRequired',
   member: 'invalidMember',
-  title: 'titleRequired',
-  'text-size': 'textSizeInvalid',
-  'background-image': 'imageInvalid',
 };
 const languageKey = 'chat-hud.admin-language';
 let language = preferredLanguage();
@@ -34,9 +21,6 @@ let service;
 let activeAdmin;
 let stopWatching = [];
 let authChange = 0;
-let themeDirty = false;
-let colorOverrides = {};
-let savedTheme;
 
 function preferredLanguage() {
   let saved = [];
@@ -104,48 +88,6 @@ for (const [id, key] of Object.entries(validationInputs)) {
   input.addEventListener('input', () => input.setCustomValidity(''));
 }
 
-function themeValues() {
-  return normalizeTheme({
-    title: byId('title').value,
-    mode: byId('mode').value,
-    accent: byId('accent').value,
-    textSize: byId('text-size').value,
-    density: byId('density').value,
-    backgroundImage: backgroundImage.value,
-    backgroundOpacity: byId('background-opacity').value,
-    ...colorOverrides,
-  });
-}
-
-function updatePreview(theme = themeValues()) {
-  const colors = themeColors(theme);
-  for (const [field, input] of Object.entries(colorInputs)) {
-    if (input.value !== colors[field]) input.value = colors[field];
-  }
-  byId('background-opacity-value').value = `${theme.backgroundOpacity}%`;
-  renderTheme(theme, byId('preview'));
-}
-
-function setThemeForm(theme) {
-  byId('title').value = theme.title;
-  byId('mode').value = theme.mode;
-  byId('accent').value = theme.accent;
-  byId('text-size').value = theme.textSize;
-  byId('density').value = theme.density;
-  backgroundImage.value = theme.backgroundImage ?? '';
-  for (const id of ['title', 'text-size', 'background-image']) byId(id).setCustomValidity('');
-  byId('background-opacity').value = theme.backgroundOpacity;
-  colorOverrides = Object.fromEntries(Object.keys(colorInputs).filter((field) => theme[field]).map((field) => [field, theme[field]]));
-  updatePreview(theme);
-}
-
-function applySavedTheme(values) {
-  savedTheme = normalizeTheme(values);
-  renderTheme(savedTheme);
-  if (themeDirty) updatePreview();
-  else setThemeForm(savedTheme);
-}
-
 async function revokeMember(key, version) {
   const room = await service.get('room');
   if (version !== authChange || !activeAdmin) return;
@@ -195,9 +137,6 @@ async function updateLogin(user) {
   byId('logout').hidden = !user;
   login.hidden = Boolean(user);
   submitLogin.disabled = Boolean(user);
-  themeDirty = false;
-  submitTheme.disabled = false;
-  applySavedTheme(defaultTheme);
   if (!user) return;
   showStatus(adminStatus, 'checkingAccess');
   try {
@@ -225,16 +164,12 @@ async function updateLogin(user) {
       return;
     }
     activeAdmin = user.uid;
-    applySavedTheme(room.theme);
     const reportWatchFailure = () => {
       if (version === authChange) watchFailed();
     };
     stopWatching = [
       service.watch('members', (members) => {
         if (version === authChange && activeAdmin) renderMembers(members);
-      }, reportWatchFailure),
-      service.watch('room', (current) => {
-        if (version === authChange && activeAdmin) applySavedTheme(current?.theme);
       }, reportWatchFailure),
     ];
     showStatus(adminStatus);
@@ -309,69 +244,8 @@ byId('member-form').addEventListener('submit', async (event) => {
   }
 });
 
-for (const [field, input] of Object.entries(colorInputs)) {
-  input.addEventListener('input', () => {
-    delete colorOverrides[field];
-    const defaults = themeColors({ ...colorOverrides, mode: byId('mode').value, accent: byId('accent').value });
-    if (input.value !== defaults[field]) colorOverrides[field] = input.value;
-  });
-}
-
-byId('theme-reset-colors').addEventListener('click', () => {
-  colorOverrides = {};
-  byId('accent').value = defaultTheme.accent;
-  themeDirty = true;
-  updatePreview();
-});
-
-byId('bar-use-accent').addEventListener('click', () => {
-  delete colorOverrides.barColor;
-  themeDirty = true;
-  updatePreview();
-});
-
-byId('scrollbar-use-accent').addEventListener('click', () => {
-  delete colorOverrides.scrollbarColor;
-  themeDirty = true;
-  updatePreview();
-});
-
-themeForm.addEventListener('input', () => {
-  themeDirty = true;
-  updatePreview();
-});
-
-themeForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (!activeAdmin || submitTheme.disabled) return;
-  const theme = themeValues();
-  const status = byId('theme-status');
-  if (!byId('title').value.trim()) {
-    showStatus(status, 'titleRequired');
-    return;
-  }
-  if (backgroundImage.value.trim() && !normalizeBackgroundImage(backgroundImage.value)) {
-    backgroundImage.setCustomValidity(text('imageInvalid'));
-    backgroundImage.reportValidity();
-    return;
-  }
-  const version = authChange;
-  submitTheme.disabled = true;
-  try {
-    await service.set('room/theme', theme);
-    if (version !== authChange) return;
-    themeDirty = JSON.stringify(themeValues()) !== JSON.stringify(theme);
-    if (!themeDirty) setThemeForm(savedTheme);
-    showStatus(status, 'themeSaved');
-  } catch {
-    if (version === authChange) showStatus(status, 'themeSaveFailed');
-  } finally {
-    if (version === authChange) submitTheme.disabled = false;
-  }
-});
-
 renderLanguage();
-applySavedTheme(defaultTheme);
+
 openFirebase('hud-admin').then((connection) => {
   service = connection;
   byId('reset-password').disabled = false;
