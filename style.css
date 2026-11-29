@@ -157,8 +157,32 @@ button:disabled { opacity: .56; cursor: default; }
   color: var(--ink);
 }
 .youtube-dialog::backdrop { background: #000a; }
+.youtube-header-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; }
+#youtube-mode { min-height: 28px; padding: 2px 4px; font-size: .8125rem; }
 #youtube-player iframe { display: block; width: 100%; min-height: 200px; aspect-ratio: 16 / 9; border: 0; background: #000; }
 #youtube-external { display: inline-block; margin-top: 5px; color: var(--link); font-size: .8125rem; }
+.youtube-dialog.is-mini {
+  position: static;
+  align-self: end;
+  width: min(100%, 224px);
+  max-height: none;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 4px;
+}
+.youtube-dialog.is-mini .direct-header { gap: 4px; margin-bottom: 4px; }
+.youtube-dialog.is-mini h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; }
+.youtube-dialog.is-mini iframe { height: 200px; aspect-ratio: auto; }
+@media (min-width: 420px) {
+  .chat:has(> .youtube-dialog.is-mini[open]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 224px;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .chat:has(> .youtube-dialog.is-mini[open]) > .shared-media { grid-area: 1 / 1; min-width: 0; }
+  .chat:has(> .youtube-dialog.is-mini[open]) > .conversation { grid-area: 2 / 1; min-width: 0; }
+  .youtube-dialog.is-mini { grid-area: 1 / 2 / 3; align-self: start; }
+}
 .conversation {
   flex: 1;
   min-height: 0;

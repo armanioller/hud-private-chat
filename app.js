@@ -1,4 +1,4 @@
-import { copy, languages } from './copy.js?v=15';
+import { copy, languages } from './copy.js?v=16';
 import { authorizeHud, isBrowserTestOwner, memberName, normalizeMember, openFirebase } from './access.js?v=13';
 import { directTransportKey, endDirectConversation, removeDirectInvite, respondDirect, watchDirectContacts, watchDirectRoom } from './direct.js?v=13';
 import { createRoomChats } from './room-chats.js?v=14';
@@ -52,6 +52,7 @@ const helpOpen = byId('help-open');
 const helpDialog = byId('help-dialog');
 const youtubeDialog = byId('youtube-dialog');
 const youtubePlayer = byId('youtube-player');
+const youtubeMode = byId('youtube-mode');
 const youtubeExternal = byId('youtube-external');
 const settingsOpen = byId('settings-open');
 const settingsDialog = byId('settings-dialog');
@@ -1049,7 +1050,7 @@ function stagePastedImage(blob, mime = blob.type) {
 }
 
 function handlePastedImage(event) {
-  if (!isCurrent(session) || directDialog.open || helpDialog.open || attachmentViewer.open || youtubeDialog.open) return;
+  if (!isCurrent(session) || directDialog.open || helpDialog.open || attachmentViewer.open || youtubeDialog.matches(':modal')) return;
   const clipboard = event.clipboardData;
   if (!clipboard) return;
   const item = Array.from(clipboard.items).find((entry) => entry.kind === 'file' && clipboardTypes.has(entry.type));
@@ -1157,6 +1158,10 @@ function createYouTubePreview(video) {
 }
 
 function openYouTubePlayer({ id, start }, trigger) {
+  if (youtubeDialog.open && youtubeTrigger === trigger) {
+    setYouTubePlayerMode(false);
+    return;
+  }
   const embed = new URL(`https://www.youtube-nocookie.com/embed/${id}`);
   const watch = new URL('https://www.youtube.com/watch');
   embed.search = new URLSearchParams({ autoplay: '1', playsinline: '1' });
@@ -1173,9 +1178,25 @@ function openYouTubePlayer({ id, start }, trigger) {
   frame.allowFullscreen = true;
   youtubeTrigger = trigger;
   youtubeExternal.href = watch.href;
-  if (!youtubeDialog.open) youtubeDialog.showModal();
+  setYouTubePlayerMode(true);
   frame.src = embed.href;
   youtubePlayer.replaceChildren(frame);
+}
+
+function setYouTubePlayerMode(minimized) {
+  if (youtubeDialog.open) {
+    if (youtubeDialog.classList.contains('is-mini') === minimized) return;
+    youtubeDialog.close();
+  }
+  youtubeDialog.classList.toggle('is-mini', minimized);
+  youtubeMode.dataset.text = minimized ? 'youtubeExpand' : 'youtubeMinimize';
+  youtubeMode.textContent = t(youtubeMode.dataset.text);
+  if (minimized) {
+    youtubeDialog.show();
+    if (!messageInput.disabled) messageInput.focus({ preventScroll: true });
+  } else {
+    youtubeDialog.showModal();
+  }
 }
 
 function closeYouTubePlayer() {
@@ -1469,6 +1490,7 @@ attachmentPreviewRemove.addEventListener('click', () => {
 });
 attachmentViewerClose.addEventListener('click', () => attachmentViewer.close());
 byId('youtube-close').addEventListener('click', closeYouTubePlayer);
+youtubeMode.addEventListener('click', () => setYouTubePlayerMode(!youtubeDialog.classList.contains('is-mini')));
 youtubeDialog.addEventListener('close', () => { if (!youtubeDialog.open) closeYouTubePlayer(); });
 attachmentViewer.addEventListener('close', () => {
   attachmentViewerImage.removeAttribute('src');

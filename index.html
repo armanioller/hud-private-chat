@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <title>Chat HUD · Second Life</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=15">
-<script type="module" src="./app.js?v=15"></script>
+<link rel="stylesheet" href="./style.css?v=16">
+<script type="module" src="./app.js?v=16"></script>
 
 <main class="hud">
   <section id="welcome" class="welcome" aria-labelledby="welcome-title" data-loading="true">
@@ -32,6 +32,17 @@
         <button id="shared-stop" type="button" hidden>Stop</button>
       </div>
     </section>
+    <dialog id="youtube-dialog" class="youtube-dialog" aria-labelledby="youtube-title">
+      <header class="direct-header">
+        <h2 id="youtube-title" data-text="youtubeVideo">YouTube video</h2>
+        <div class="youtube-header-actions">
+          <button id="youtube-mode" class="text-button" type="button" data-text="youtubeExpand">Expand</button>
+          <button id="youtube-close" class="help-button" type="button" data-label="youtubeClose" aria-label="Close video" autofocus>×</button>
+        </div>
+      </header>
+      <div id="youtube-player"></div>
+      <a id="youtube-external" data-text="youtubeOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a>
+    </dialog>
     <div id="conversation" class="conversation" role="log" aria-labelledby="room-title" tabindex="0">
       <p class="empty" id="empty" data-text="empty">Messages will appear here.</p>
     </div>
@@ -147,15 +158,6 @@
       </div>
       <p id="personal-background-status" class="notice" role="status"></p>
     </section>
-  </dialog>
-
-  <dialog id="youtube-dialog" class="youtube-dialog" aria-labelledby="youtube-title">
-    <header class="direct-header">
-      <h2 id="youtube-title" data-text="youtubeVideo">YouTube video</h2>
-      <button id="youtube-close" class="help-button" type="button" data-label="youtubeClose" aria-label="Close video" autofocus>×</button>
-    </header>
-    <div id="youtube-player"></div>
-    <a id="youtube-external" data-text="youtubeOpen" target="_blank" rel="noopener noreferrer">Open on YouTube</a>
   </dialog>
 
   <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
