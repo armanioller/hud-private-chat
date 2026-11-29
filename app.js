@@ -1,4 +1,4 @@
-import { copy, languages } from './copy.js?v=19';
+import { copy, languages } from './copy.js?v=20';
 import { authorizeHud, isBrowserTestOwner, memberName, normalizeMember, openFirebase } from './access.js?v=13';
 import { directTransportKey, endDirectConversation, removeDirectInvite, respondDirect, watchDirectContacts, watchDirectRoom } from './direct.js?v=13';
 import { createRoomChats } from './room-chats.js?v=14';
@@ -7,8 +7,8 @@ import { createHudAlert } from './hud-alert.js?v=18';
 import { createPersonalBackground } from './personal-background.js?v=19';
 import { createSharedMedia, streamMime } from './shared-media.js?v=18';
 import { findYouTubeVideos } from './youtube-links.js?v=15';
-import { createGamesPanel } from './games-ui.js?v=18';
-import { createWhiteboardPanel } from './whiteboard-ui.js?v=19';
+import { createGamesPanel } from './games-ui.js?v=20';
+import { createWhiteboardPanel } from './whiteboard-ui.js?v=20';
 
 // Trystero uses this API when joining a room. Firestorm still ships CEF 118.
 if (typeof Promise.withResolvers !== 'function') {

@@ -1,4 +1,4 @@
-import { createWhiteboardSession } from './whiteboard-session.js?v=17';
+import { createWhiteboardSession } from './whiteboard-session.js?v=20';
 
 const framePointLimit = 31;
 const clamp = (value) => Math.round(Math.min(1, Math.max(0, value)) * 10000) / 10000;
@@ -22,7 +22,12 @@ export function createWhiteboardPanel({ t }) {
   let drawFrame;
   let paintFrame;
 
-  const network = createWhiteboardSession({ onChange(next) {
+  const network = createWhiteboardSession({ onEnd() {
+    endGesture(false);
+    minimized(false);
+    if (dialog.open) dialog.close();
+    context?.clearRect(0, 0, canvas.width, canvas.height);
+  }, onChange(next) {
     strokes = next.strokes;
     canUndo = next.canUndo;
     render();
@@ -110,6 +115,8 @@ export function createWhiteboardPanel({ t }) {
   entry.addEventListener('click', () => {
     if (!attached || !context || dialog.open) return;
     minimized(false);
+    byId('board-minimize').title = t('minBoard');
+    byId('whiteboard-close').title = t('endBoard');
     dialog.showModal();
     schedulePaint();
   });
@@ -118,7 +125,7 @@ export function createWhiteboardPanel({ t }) {
     minimized(true);
     document.getElementById('message').focus();
   });
-  byId('whiteboard-close').addEventListener('click', () => dialog.close());
+  byId('whiteboard-close').addEventListener('click', () => network.closeBoard());
   dialog.addEventListener('close', () => endGesture());
   function selectTool(value) {
     tool = value;

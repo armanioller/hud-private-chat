@@ -107,11 +107,11 @@ export function createGamesSession({ onChange = () => {} } = {}) {
     const peers = connected ? [...connected.peers].filter(([peerId, name]) => canPlayWith(connected, peerId, name)) : [];
     const offer = invitation ? {
       direction: invitation.direction, phase: invitation.phase, kind: invitation.kind,
-      name: invitation.name, peerId: invitation.peerId,
+      prize: invitation.prize, name: invitation.name, peerId: invitation.peerId,
     } : null;
     const view = game ? {
       kind: game.kind, gameId: game.id, player: game.player, name: game.name, peerId: game.peerId,
-      state: game.state, legalMoves: game.legalMoves, awaiting: game.awaiting,
+      drawBy: game.drawBy, prize: game.prize, resigned: game.resigned, state: game.state, legalMoves: game.legalMoves, awaiting: game.awaiting,
     } : null;
     if (view && game.kind === 'hangman' && game.player === 0) view.word = game.secret.word;
     onChange({ peers: peers.map(([peerId, name]) => ({ peerId, name })), invitation: offer, game: view && structuredClone(view), notice });
@@ -162,7 +162,7 @@ export function createGamesSession({ onChange = () => {} } = {}) {
 
   function sendState(current) {
     post(current.context, current.peerId, {
-      type: 'state', id: current.id, revision: current.revision, state: current.state, legalMoves: current.legalMoves,
+      type: 'state', drawBy: current.drawBy, resigned: current.resigned, id: current.id, revision: current.revision, state: current.state, legalMoves: current.legalMoves,
     }, () => { if (game === current) clear('failed'); });
   }
 
@@ -178,8 +178,41 @@ export function createGamesSession({ onChange = () => {} } = {}) {
     return true;
   }
 
+  function adjudicate(current, player, action) {
+    if (current.state.turn === null) return;
+    let winner;
+    if (action === 'resign') {
+      current.resigned = player;
+      winner = 1 - player;
+    } else if (action === 'offerDraw' && current.drawBy == null) {
+      current.drawBy = player;
+    } else if (current.drawBy === 1 - player && action === 'acceptDraw') {
+      winner = null;
+    } else if (current.drawBy === 1 - player && action === 'declineDraw') {
+      current.drawBy = null;
+    } else return;
+    if (winner !== undefined) {
+      current.drawBy = null;
+      current.secret = { ...current.secret, winner, turn: null };
+      Object.assign(current, describeMatch(current.kind, current.secret));
+    }
+    current.revision++;
+    notify();
+    sendState(current);
+  }
+
+  function decide(action) {
+    if (!game || game.state.turn === null || !canPlayWith(game.context, game.peerId, game.name)) return;
+    if (game.player === 0) adjudicate(game, 0, action);
+    else post(game.context, game.peerId, { type: 'decision', id: game.id, action, revision: game.revision });
+  }
+
+  function validPrize(kind, amount) {
+    return Number.isSafeInteger(amount) && amount >= 0 && amount <= 999999 && (kind !== 'hangman' || amount === 0);
+  }
+
   function receiveOffer(context, peerId, message) {
-    if (!kinds.has(message.kind) || !learnPeer(context, peerId, message.name)) return;
+    if (!validPrize(message.kind, message.prize ?? 0) || !kinds.has(message.kind) || !learnPeer(context, peerId, message.name)) return;
     const offerKey = `${peerId}/${message.id}`;
     if (context.offers.has(offerKey)) return;
     context.offers.add(offerKey);
@@ -189,7 +222,7 @@ export function createGamesSession({ onChange = () => {} } = {}) {
       return;
     }
     invitation = {
-      context, peerId, id: message.id, name: message.name, kind: message.kind, direction: 'incoming', phase: 'pending',
+      context, peerId, id: message.id, name: message.name, kind: message.kind, prize: message.prize ?? 0, direction: 'incoming', phase: 'pending',
     };
     notice = '';
     expireOffer(invitation, inviteTimeout);
@@ -211,6 +244,7 @@ export function createGamesSession({ onChange = () => {} } = {}) {
       invitation = undefined;
       game = {
         context: current.context, id: current.id, kind: current.kind, name: current.name, peerId: current.peerId,
+        prize: current.prize, drawBy: playerOrNull(message.drawBy) ? message.drawBy : null, resigned: playerOrNull(message.resigned) ? message.resigned : null,
         player: 1, revision: message.revision, awaiting: false, ...snapshot,
       };
     }
@@ -246,7 +280,7 @@ export function createGamesSession({ onChange = () => {} } = {}) {
         invitation = undefined;
         const started = {
           context, peerId, id: current.id, name: current.name, kind: current.kind, player: 0, revision: 0,
-          awaiting: false, secret: current.initial, ...describeMatch(current.kind, current.initial),
+          awaiting: false, prize: current.prize, drawBy: null, resigned: null, secret: current.initial, ...describeMatch(current.kind, current.initial),
         };
         game = started;
         notify();
@@ -256,6 +290,10 @@ export function createGamesSession({ onChange = () => {} } = {}) {
       case 'state':
         receiveState(message);
         break;
+      case 'decision':
+        if (game?.player === 0 && message.revision === game.revision) adjudicate(game, 1, message.action);
+        else if (game?.player === 0) sendState(game);
+        break;
       case 'move':
         if (game?.player === 0 && (message.revision !== game.revision || !updateHost(game, 1, message.move))) sendState(game);
         break;
@@ -264,7 +302,7 @@ export function createGamesSession({ onChange = () => {} } = {}) {
 
   function detach() {
     const current = invitation ?? game;
-    if (current) post(current.context, current.peerId, { type: 'leave', id: current.id });
+    if (current && game?.state.turn !== null) post(current.context, current.peerId, { type: 'leave', id: current.id });
     connected?.unsubscribe.forEach((stop) => stop());
     connected = undefined;
     clear();
@@ -273,7 +311,7 @@ export function createGamesSession({ onChange = () => {} } = {}) {
   function attach(room, { name, isPeer }) {
     detach();
     if (!validName(name) || typeof isPeer !== 'function') return;
-    const action = room.makeAction('hud-games-v1');
+    const action = room.makeAction('hud-games-v2');
     const context = { room, action, name, isPeer, peers: new Map(), offers: new Set(), unsubscribe: [] };
     connected = context;
     context.unsubscribe.push(
@@ -283,25 +321,25 @@ export function createGamesSession({ onChange = () => {} } = {}) {
       room.onPeerLeave(({ peerId }) => {
         if (connected !== context) return;
         context.peers.delete(peerId);
-        if ((invitation ?? game)?.peerId === peerId) clear('left');
+        if ((invitation ?? game)?.peerId === peerId && game?.state.turn !== null) clear('left');
         else notify();
       }),
     );
     for (const peerId of Object.keys(room.getPeers())) discover(context, peerId);
   }
 
-  function invite(peerId, kind, word) {
+  function invite(peerId, kind, word, prize = 0) {
     const context = connected;
     const name = context?.peers.get(peerId);
-    if (!context || invitation || game || !kinds.has(kind) || !canPlayWith(context, peerId, name)) return false;
+    if (!context || invitation || game || !validPrize(kind, prize) || !kinds.has(kind) || !canPlayWith(context, peerId, name)) return false;
     const initial = createMatch(kind, word);
     if (!initial) return false;
-    const offer = { context, peerId, id: crypto.randomUUID(), name, kind, initial, direction: 'outgoing', phase: 'pending' };
+    const offer = { context, peerId, id: crypto.randomUUID(), name, kind, prize, initial, direction: 'outgoing', phase: 'pending' };
     invitation = offer;
     notice = '';
     expireOffer(offer, inviteTimeout);
     notify();
-    post(context, peerId, { type: 'offer', id: offer.id, name: context.name, kind }, () => {
+    post(context, peerId, { type: 'offer', id: offer.id, name: context.name, kind, prize }, () => {
       if (invitation === offer) clear('failed');
     });
     return true;
@@ -358,10 +396,10 @@ export function createGamesSession({ onChange = () => {} } = {}) {
   function leave() {
     const current = invitation ?? game;
     if (!current) return false;
-    post(current.context, current.peerId, { type: 'leave', id: current.id });
+    if (game?.state.turn !== null) post(current.context, current.peerId, { type: 'leave', id: current.id });
     clear();
     return true;
   }
 
-  return { attach, detach, invite, accept, decline, move, leave };
+  return { attach, detach, invite, accept, decline, move, leave, decide };
 }

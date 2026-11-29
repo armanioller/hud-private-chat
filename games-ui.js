@@ -1,4 +1,4 @@
-import { createGamesSession } from './games-session.js?v=17';
+import { createGamesSession } from './games-session.js?v=20';
 import { createHangman } from './casual-games.js?v=17';
 
 const gameLabels = { checkers: 'gameCheckers', tic: 'gameTic', hangman: 'gameHangman' };
@@ -54,6 +54,8 @@ export function createGamesPanel({ t, avatarLabel, onPending }) {
     for (const choice of choices) choice.setAttribute('aria-pressed', String(choice.dataset.game === chosen));
     rules.textContent = t(ruleLabels[chosen]);
     const isHangman = chosen === 'hangman';
+    byId('prize-field').hidden = isHangman;
+    byId('game-prize').disabled = isHangman;
     wordField.hidden = !isHangman;
     wordInput.disabled = !isHangman;
     wordInput.required = isHangman;
@@ -172,7 +174,18 @@ export function createGamesPanel({ t, avatarLabel, onPending }) {
       outcome = position.winner === null ? t('gamesDraw') : position.winner === player ? t('gamesWon') : format('gamesPeerWon', { name });
     } else if (game.awaiting) outcome = t('gamesSending');
     else outcome = position.turn === player ? t('gamesYourTurn') : format('gamesPeerTurn', { name });
-    status.textContent = `${title} · ${outcome}`;
+    const playing = position.turn !== null;
+    const incomingDraw = playing && game.drawBy === 1 - player;
+    byId('offer-draw').hidden = !playing || game.drawBy != null;
+    byId('accept-draw').hidden = byId('decline-draw').hidden = !incomingDraw;
+    if (incomingDraw) outcome += ' ' + t('drawIncoming');
+    else if (playing && game.drawBy === player) outcome += ' ' + t('drawWaiting');
+    if (!playing && game.resigned != null) outcome += ' ' + t('endedResign');
+    if (game.prize) {
+      const key = playing ? 'prizeTerms' : position.winner === 1 ? 'prizeDue' : 'noPrize';
+      outcome += ' ' + format(key, { amount: game.prize, guest: player === 0 ? game.name : t('guestPlayer') });
+    }
+    status.textContent = title + ' · ' + outcome;
     const focusCell = board.contains(document.activeElement) ? document.activeElement.dataset.gameCell : undefined;
     board.className = `games-board is-${game.kind}`;
     if (game.kind === 'checkers') renderCheckers(game);
@@ -180,7 +193,7 @@ export function createGamesPanel({ t, avatarLabel, onPending }) {
     else renderHangman(game);
     const buttons = [...board.querySelectorAll('button:not(:disabled)')];
     if (focusCell !== undefined) (buttons.find((button) => button.dataset.gameCell === focusCell) ?? buttons[0] ?? leave).focus({ preventScroll: true });
-    leave.textContent = t(position.turn === null ? 'gamesBack' : 'gamesLeave');
+    leave.textContent = t(position.turn === null ? 'gamesBack' : 'resign');
   }
 
   function render() {
@@ -194,6 +207,7 @@ export function createGamesPanel({ t, avatarLabel, onPending }) {
       const incoming = invitation.direction === 'incoming';
       status.textContent = invitation.phase === 'accepting' ? t('gamesAccepting')
         : format(incoming ? 'gamesIncoming' : 'gamesWaitingReply', { name: avatarLabel(invitation.name), game: t(gameLabels[invitation.kind]) });
+      if (invitation.prize) status.textContent += ' ' + format('prizeTerms', { amount: invitation.prize });
       accept.hidden = decline.hidden = !incoming;
       accept.disabled = decline.disabled = invitation.phase === 'accepting';
       cancel.hidden = incoming;
@@ -228,7 +242,10 @@ export function createGamesPanel({ t, avatarLabel, onPending }) {
       return;
     }
     localNotice = '';
-    if (network.invite(peerSelect.value, chosen, word)) wordInput.value = '';
+    if (network.invite(peerSelect.value, chosen, word, chosen === 'hangman' ? 0 : Number(byId('game-prize').value))) {
+      wordInput.value = '';
+      byId('game-prize').value = '0';
+    }
     else {
       localNotice = 'gamesFailed';
       render();
@@ -237,7 +254,13 @@ export function createGamesPanel({ t, avatarLabel, onPending }) {
   accept.addEventListener('click', () => network.accept());
   decline.addEventListener('click', () => network.decline());
   cancel.addEventListener('click', () => network.leave());
-  leave.addEventListener('click', () => network.leave());
+  byId('offer-draw').addEventListener('click', () => network.decide('offerDraw'));
+  byId('accept-draw').addEventListener('click', () => network.decide('acceptDraw'));
+  byId('decline-draw').addEventListener('click', () => network.decide('declineDraw'));
+  leave.addEventListener('click', () => {
+    if (state.game?.state.turn === null) network.leave();
+    else network.decide('resign');
+  });
 
   return {
     attach(room, identity) {

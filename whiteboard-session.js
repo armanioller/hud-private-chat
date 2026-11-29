@@ -40,7 +40,7 @@ function paintOrder(a, b) {
   return a.order - b.order || (a.id < b.id ? -1 : Number(a.id > b.id));
 }
 
-export function createWhiteboardSession({ onChange = () => {} } = {}) {
+export function createWhiteboardSession({ onChange = () => {}, onEnd = () => {} } = {}) {
   let connected;
 
   function notify() {
@@ -107,8 +107,23 @@ export function createWhiteboardSession({ onChange = () => {} } = {}) {
     return true;
   }
 
+  function resetBoard(context, epoch) {
+    context.epoch = epoch;
+    context.records.clear();
+    context.floor = undefined;
+    context.pointCount = context.order = 0;
+    onEnd();
+    notify();
+  }
+
+  function closeBoard() {
+    if (!connected) return;
+    resetBoard(connected, connected.epoch + 1);
+    broadcast(connected, { type: 'closed' });
+  }
+
   function send(context, peerId, message) {
-    return context.action.send(message, { target: peerId }).catch(() => {});
+    return context.action.send({ epoch: context.epoch, ...message }, { target: peerId }).catch(() => {});
   }
 
   function canShare(context, peerId) {
@@ -123,19 +138,20 @@ export function createWhiteboardSession({ onChange = () => {} } = {}) {
   }
 
   async function sendSnapshot(context, peerId) {
+    const epoch = context.epoch;
     const records = [...context.records.values()].sort(paintOrder);
     for (const stroke of records) {
       if (!canShare(context, peerId)) return;
       if (stroke.name !== context.name && !context.isPeer(stroke.name)) continue;
       const { id, name, order, color, width, tool } = stroke;
       if (stroke.removed) {
-        await send(context, peerId, { type: 'snapshotUndo', id, name, order });
+        await send(context, peerId, { epoch, type: 'snapshotUndo', id, name, order });
       } else {
         const end = stroke.contiguous;
         for (let offset = 0; offset < end; offset += snapshotBatch) {
           if (!canShare(context, peerId)) return;
           const points = stroke.points.slice(offset, Math.min(end, offset + snapshotBatch));
-          await send(context, peerId, { type: 'snapshotStroke', id, name, order, offset, points, color, width, tool });
+          await send(context, peerId, { epoch, type: 'snapshotStroke', id, name, order, offset, points, color, width, tool });
         }
       }
     }
@@ -157,11 +173,13 @@ export function createWhiteboardSession({ onChange = () => {} } = {}) {
 
   function receive(context, value, { peerId }) {
     if (connected !== context || !value || !Object.hasOwn(context.room.getPeers(), peerId)) return;
+    if (!Number.isSafeInteger(value.epoch) || value.epoch < 0 || value.epoch > 1e12) return;
     if (value.type === 'hello') {
       const { name } = value;
       const known = context.peers.get(peerId);
       if (!validName(name) || name === context.name || !context.isPeer(name) || (known && known !== name)) return;
       context.peers.set(peerId, name);
+      if (value.epoch > context.epoch) resetBoard(context, value.epoch);
       cancelDiscovery(context, peerId);
       if (value.reply === true) void send(context, peerId, { type: 'hello', name: context.name, reply: false });
       const lastSync = context.lastSync.get(peerId) ?? 0;
@@ -172,6 +190,8 @@ export function createWhiteboardSession({ onChange = () => {} } = {}) {
       return;
     }
     if (!canShare(context, peerId)) return;
+    if (value.epoch < context.epoch) return;
+    if (value.epoch > context.epoch) resetBoard(context, value.epoch);
     const author = context.peers.get(peerId);
     switch (value.type) {
       case 'stroke':
@@ -200,10 +220,10 @@ export function createWhiteboardSession({ onChange = () => {} } = {}) {
   function attach(room, { name, isPeer }) {
     detach();
     if (!validName(name) || typeof isPeer !== 'function') return;
-    const action = room.makeAction('hud-board-v1');
+    const action = room.makeAction('hud-board-v2');
     const context = {
       room, action, name, isPeer, peers: new Map(), records: new Map(), discovery: new Map(), lastSync: new Map(),
-      pointCount: 0, order: 0, unsubscribe: [],
+      epoch: 0, pointCount: 0, order: 0, unsubscribe: [],
     };
     connected = context;
     context.unsubscribe.push(
@@ -245,5 +265,5 @@ export function createWhiteboardSession({ onChange = () => {} } = {}) {
     return true;
   }
 
-  return { attach, detach, draw, undo };
+  return { attach, detach, draw, undo, closeBoard };
 }

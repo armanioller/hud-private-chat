@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <title>Chat HUD · Second Life</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=19">
-<script type="module" src="./app.js?v=19"></script>
+<link rel="stylesheet" href="./style.css?v=20">
+<script type="module" src="./app.js?v=20"></script>
 
 <main class="hud">
   <section id="welcome" class="welcome" aria-labelledby="welcome-title" data-loading="true">
@@ -151,6 +151,8 @@
         <span data-text="gamesSecret">Secret word or phrase</span>
         <input id="games-word" type="text" autocomplete="off" spellcheck="false" maxlength="32" disabled>
       </label>
+      <label id="prize-field" class="games-field"><span data-text="prizeField">Optional prize for guest, L$</span>
+        <input id="game-prize" type="number" min="0" max="999999" step="1" value="0"></label>
       <button id="games-invite" class="primary" type="submit" data-text="gamesInvite" disabled>Invite to play</button>
     </form>
     <div id="games-offer" class="games-actions" hidden>
@@ -161,6 +163,9 @@
     <section id="games-match" hidden>
       <div id="games-board"></div>
       <div class="games-actions">
+        <button id="offer-draw" type="button" data-text="drawOffer">Offer draw</button>
+        <button id="accept-draw" type="button" data-text="drawAccept">Accept draw</button>
+        <button id="decline-draw" type="button" data-text="drawDecline">Decline draw</button>
         <button id="games-leave" type="button" data-text="gamesLeave">Leave game</button>
       </div>
     </section>
@@ -170,7 +175,7 @@
     <header class="direct-header">
       <h2 id="whiteboard-title" data-text="whiteboardTitle">Whiteboard</h2>
       <button id="board-minimize" type="button" class="help-button" data-label="minBoard">−</button>
-      <button id="whiteboard-close" class="help-button" type="button" data-label="whiteboardClose" aria-label="Back to chat" autofocus>×</button>
+      <button id="whiteboard-close" class="help-button" type="button" data-label="endBoard" aria-label="Clear and close for everyone" autofocus>×</button>
     </header>
     <div class="whiteboard-tools">
       <button id="whiteboard-pen" type="button" aria-pressed="true" data-text="whiteboardPen">Pen</button>
