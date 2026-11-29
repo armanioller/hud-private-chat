@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <title>Chat HUD · Second Life</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=16">
-<script type="module" src="./app.js?v=16"></script>
+<link rel="stylesheet" href="./style.css?v=17">
+<script type="module" src="./app.js?v=17"></script>
 
 <main class="hud">
   <section id="welcome" class="welcome" aria-labelledby="welcome-title" data-loading="true">
@@ -74,6 +74,8 @@
     <div class="composer-online">
       <nav id="room-switch" class="room-switch" data-label="roomSwitch" aria-label="Conversations" hidden>
         <button id="direct-open" type="button" data-text="roomDirect" aria-haspopup="dialog" aria-controls="direct-dialog">Conversations</button>
+        <button id="games-open" type="button" data-text="gamesTitle" aria-haspopup="dialog" aria-controls="games-dialog" disabled>Games</button>
+        <button id="whiteboard-open" type="button" data-text="whiteboardTitle" aria-haspopup="dialog" aria-controls="whiteboard-dialog" disabled>Whiteboard</button>
         <span id="room-target" class="room-target" role="status"></span>
       </nav>
       <div class="composer-presence">
@@ -103,6 +105,59 @@
       <p id="send-status" class="notice" role="status"></p>
     </div>
   </form>
+
+  <dialog id="games-dialog" class="direct-dialog games-dialog" aria-labelledby="games-title">
+    <header class="direct-header">
+      <h2 id="games-title" data-text="gamesTitle">Games</h2>
+      <button id="games-close" class="help-button" type="button" data-label="gamesClose" aria-label="Back to chat" autofocus>×</button>
+    </header>
+    <p id="games-status" class="games-status" role="status"></p>
+    <form id="games-lobby">
+      <div class="games-choices" role="group" data-label="gamesChoose" aria-label="Choose a game">
+        <button type="button" data-game="checkers" data-text="gameCheckers" aria-pressed="true">Checkers</button>
+        <button type="button" data-game="tic" data-text="gameTic" aria-pressed="false">Tic-tac-toe</button>
+        <button type="button" data-game="hangman" data-text="gameHangman" aria-pressed="false">Hangman</button>
+      </div>
+      <p id="games-rules" class="games-rules"></p>
+      <label class="games-field" for="games-peer">
+        <span data-text="gamesChoosePeer">Play with</span>
+        <select id="games-peer" required></select>
+      </label>
+      <label id="games-word-field" class="games-field" for="games-word" hidden>
+        <span data-text="gamesSecret">Secret word or phrase</span>
+        <input id="games-word" type="text" autocomplete="off" spellcheck="false" maxlength="32" disabled>
+      </label>
+      <button id="games-invite" class="primary" type="submit" data-text="gamesInvite" disabled>Invite to play</button>
+    </form>
+    <div id="games-offer" class="games-actions" hidden>
+      <button id="games-accept" class="primary" type="button" data-text="directAccept">Accept</button>
+      <button id="games-decline" type="button" data-text="directDecline">Decline</button>
+      <button id="games-cancel" type="button" data-text="directCancelInvite">Cancel invite</button>
+    </div>
+    <section id="games-match" hidden>
+      <div id="games-board"></div>
+      <div class="games-actions">
+        <button id="games-leave" type="button" data-text="gamesLeave">Leave game</button>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="whiteboard-dialog" class="direct-dialog whiteboard-dialog" aria-labelledby="whiteboard-title">
+    <header class="direct-header">
+      <h2 id="whiteboard-title" data-text="whiteboardTitle">Whiteboard</h2>
+      <button id="whiteboard-close" class="help-button" type="button" data-label="whiteboardClose" aria-label="Back to chat" autofocus>×</button>
+    </header>
+    <div class="whiteboard-tools">
+      <button id="whiteboard-pen" type="button" aria-pressed="true" data-text="whiteboardPen">Pen</button>
+      <input id="whiteboard-color" type="color" value="#263246" data-label="whiteboardColor" aria-label="Color">
+      <input id="whiteboard-width" type="range" min="2" max="24" value="5" data-label="whiteboardWidth" aria-label="Stroke width">
+      <button id="whiteboard-eraser" type="button" aria-pressed="false" data-text="whiteboardEraser">Eraser</button>
+      <button id="whiteboard-undo" type="button" data-text="whiteboardUndo" disabled>Undo</button>
+    </div>
+    <div class="whiteboard-surface">
+      <canvas id="whiteboard-canvas" width="512" height="512" data-label="whiteboardCanvas" aria-label="Drawing area"></canvas>
+    </div>
+  </dialog>
 
   <dialog id="direct-dialog" class="direct-dialog conversations-dialog" aria-labelledby="direct-title">
     <header class="direct-header">
@@ -185,6 +240,10 @@
       <section>
         <h3 data-text="helpAttachmentTitle">Share an image, audio or video</h3>
         <p data-text="helpAttachmentBody">Use the paperclip to send images up to 5 MB or offer an audio or video stream. To paste a screenshot, press Ctrl+V or ⌘V and select Send image.</p>
+      </section>
+      <section>
+        <h3 data-text="helpActivitiesTitle">Play or draw</h3>
+        <p data-text="helpActivitiesBody">Open Games to invite someone in the conversation. In Whiteboard, everyone in the conversation can draw at once. Drawings are temporary.</p>
       </section>
       <section>
         <h3 data-text="helpControlsTitle">Adjust the HUD on your screen</h3>

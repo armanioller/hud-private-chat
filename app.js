@@ -1,4 +1,4 @@
-import { copy, languages } from './copy.js?v=16';
+import { copy, languages } from './copy.js?v=17';
 import { authorizeHud, isBrowserTestOwner, memberName, normalizeMember, openFirebase } from './access.js?v=13';
 import { directTransportKey, endDirectConversation, removeDirectInvite, respondDirect, watchDirectContacts, watchDirectRoom } from './direct.js?v=13';
 import { createRoomChats } from './room-chats.js?v=14';
@@ -7,6 +7,8 @@ import { createHudAlert } from './hud-alert.js?v=13';
 import { createPersonalBackground } from './personal-background.js?v=13';
 import { createSharedMedia, streamMime } from './shared-media.js?v=13';
 import { findYouTubeVideos } from './youtube-links.js?v=15';
+import { createGamesPanel } from './games-ui.js?v=17';
+import { createWhiteboardPanel } from './whiteboard-ui.js?v=17';
 
 // Trystero uses this API when joining a room. Firestorm still ships CEF 118.
 if (typeof Promise.withResolvers !== 'function') {
@@ -115,6 +117,7 @@ let followingLatest = true;
 let lastAutoScrollTop;
 let unreadMessages = 0;
 let unreadInvites = 0;
+let unreadGameInvites = 0;
 const hudAlert = createHudAlert();
 const attachmentViewer = document.createElement('dialog');
 const attachmentViewerImage = document.createElement('img');
@@ -151,6 +154,11 @@ const sharedMedia = createSharedMedia({
   panel: byId('shared-media'), player: byId('shared-player'), status: byId('shared-status'),
   accept: byId('shared-accept'), decline: byId('shared-decline'), stop: byId('shared-stop'), t,
 });
+const gamesPanel = createGamesPanel({ t, onPending(count) {
+  unreadGameInvites = count;
+  renderUnread();
+} });
+const whiteboardPanel = createWhiteboardPanel();
 
 function t(key) {
   return copy[readLanguage.value]?.[key] ?? copy.en[key] ?? '';
@@ -159,7 +167,7 @@ function t(key) {
 function renderUnread() {
   unreadButton.hidden = unreadMessages === 0;
   unreadButton.textContent = t(unreadMessages === 1 ? 'oneUnreadMessage' : 'unreadMessages').replace('{count}', unreadMessages);
-  hudAlert.setUnread(Math.min(999, unreadMessages + unreadInvites));
+  hudAlert.setUnread(Math.min(999, unreadMessages + unreadInvites + unreadGameInvites));
 }
 
 function markMessagesRead() {
@@ -226,6 +234,7 @@ function renderLanguage() {
   renderPresence();
   personalBackground.render();
   sharedMedia.render();
+  gamesPanel.render();
   messages.forEach(renderMessage);
 }
 
@@ -281,6 +290,8 @@ async function syncRoom(next) {
   renderPresence();
   if (old) {
     sharedMedia.detach();
+    gamesPanel.detach();
+    whiteboardPanel.detach();
     closeYouTubePlayer();
     old.attachmentUpload?.abort();
     clearAttachments();
@@ -302,6 +313,7 @@ async function syncRoom(next) {
   session = joined;
   messageInput.readOnly = false;
   const isPeer = (name) => {
+    if (!isCurrent(joined)) return false;
     const member = normalizeMember(name);
     if (!joined.roomId) return member === joined.peer;
     const active = directContext?.roomState?.active;
@@ -337,6 +349,8 @@ async function syncRoom(next) {
     renderPresence();
   });
   sharedMedia.attach(room, { name: joined.name, isPeer });
+  gamesPanel.attach(room, { name: joined.name, isPeer });
+  whiteboardPanel.attach(room, { name: joined.name, isPeer });
   showConversation(next.name);
   renderPresence();
 }
@@ -1050,7 +1064,8 @@ function stagePastedImage(blob, mime = blob.type) {
 }
 
 function handlePastedImage(event) {
-  if (!isCurrent(session) || directDialog.open || helpDialog.open || attachmentViewer.open || youtubeDialog.matches(':modal')) return;
+  if (!isCurrent(session) || directDialog.open || helpDialog.open || attachmentViewer.open
+    || gamesPanel.open || whiteboardPanel.open || youtubeDialog.matches(':modal')) return;
   const clipboard = event.clipboardData;
   if (!clipboard) return;
   const item = Array.from(clipboard.items).find((entry) => entry.kind === 'file' && clipboardTypes.has(entry.type));
