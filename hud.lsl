@@ -8,6 +8,7 @@ string STARTUP_TEXTURE = "c1ae4dfe-7cce-9b75-e9f7-816cdfa959e2"; // Capa na face
 integer MEDIA_FACE = 4;
 integer THEME_INTERVAL = 3;
 integer UNREAD_INTERVAL = 3;
+integer UNREAD_FAST_SECONDS = 5;
 integer GRANT_INTERVAL = 14400;
 integer STARTUP_PROBE_DELAY = 15;
 integer RECONNECT_CHANNEL = 578931427;
@@ -15,6 +16,7 @@ string RECONNECT_COMMAND = "hud-refresh-v9";
 integer RECONNECT_INTERVAL = 10;
 string BAR_COLOR_KEY = "chatHud.barColor";
 string UNREAD_KEY = "chatHud.unread";
+integer UNREAD_PANEL_OPEN_MESSAGE = 0x485544;
 string DEFAULT_ACCENT = "#cef477";
 
 key loginRequest = NULL_KEY;
@@ -32,6 +34,7 @@ integer tokenUntil;
 integer grantAt;
 integer themeAt;
 integer unreadAt;
+integer unreadFastUntil;
 integer retryAt;
 integer readingAccent;
 integer probeFirstGrant;
@@ -100,6 +103,7 @@ requestColor(string field)
 requestUnread(integer now)
 {
     unreadAt = now + UNREAD_INTERVAL;
+    if (now < unreadFastUntil) unreadAt = now + 1;
     unreadRequest = llHTTPRequest(DATABASE_URL + "/privateChatHud/grants/" + activeCode + "/unread.json?auth=" + llEscapeURL(authToken),
         [HTTP_METHOD, "GET"], "");
     if (unreadRequest == NULL_KEY) unreadAt = now + 20;
@@ -178,6 +182,7 @@ stop()
     grantAt = 0;
     themeAt = 0;
     unreadAt = 0;
+    unreadFastUntil = 0;
     retryAt = 0;
     reconnectAt = 0;
     llLinksetDataDelete(UNREAD_KEY);
@@ -258,6 +263,16 @@ default
 
     timer() { poll(); }
 
+    link_message(integer sender, integer command, string message, key id)
+    {
+        if (command != UNREAD_PANEL_OPEN_MESSAGE || message != "panel-open" || sender == llGetLinkNumber()
+            || !approved || id != avatar) return;
+        integer now = llGetUnixTime();
+        unreadFastUntil = now + UNREAD_FAST_SECONDS;
+        if (unreadAt <= now + UNREAD_INTERVAL) unreadAt = now;
+        poll();
+    }
+
     listen(integer channel, string name, key id, string message)
     {
         if (channel == RECONNECT_CHANNEL && id == llGetOwner() && message == RECONNECT_COMMAND) reconnect();
@@ -297,7 +312,11 @@ default
                     probeCode = pendingCode;
                     probeAt = now + STARTUP_PROBE_DELAY;
                 }
-                showChat("#hud=" + pendingCode);
+                string fragment = "#hud=" + pendingCode;
+                string displayName = llGetDisplayName(avatar);
+                if (displayName != "" && displayName != "???" && displayName != "Loading...")
+                    fragment += "&display=" + llEscapeURL(displayName);
+                showChat(fragment);
                 poll();
             }
             else if (status == 401 || status == 403)
@@ -334,7 +353,8 @@ default
             else
             {
                 if (status == 401 || status == 403) llLinksetDataDelete(UNREAD_KEY);
-                unreadAt = now + 30;
+                unreadAt = now + 5;
+                if (status == 420 || status == 429) unreadAt = now + 20;
             }
         }
         else if (request == themeRequest)

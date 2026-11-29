@@ -52,7 +52,7 @@ function waitForMedia(player, signal) {
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const signalLimit = 2048;
 
-export function createSharedMedia({ panel, player, status, accept, decline, stop, t, onOffer }) {
+export function createSharedMedia({ panel, player, status, accept, decline, stop, t, onOffer, avatarLabel = (name) => name }) {
   let connected;
   let media;
   let feedback = '';
@@ -70,7 +70,7 @@ export function createSharedMedia({ panel, player, status, accept, decline, stop
     const opening = incoming?.phase === 'sharedOffer';
     panel.hidden = !key;
     status.textContent = opening
-      ? t(key).replace('{name}', incoming.name).replace('{file}', incoming.filename)
+      ? t(key).replace('{name}', () => avatarLabel(incoming.name)).replace('{file}', () => incoming.filename)
       : t(key);
     player.hidden = !source?.stream && !incoming?.stream;
     player.controls = Boolean(source?.ready.size);

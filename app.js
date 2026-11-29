@@ -1,13 +1,13 @@
-import { copy, languages } from './copy.js?v=17';
+import { copy, languages } from './copy.js?v=18';
 import { authorizeHud, isBrowserTestOwner, memberName, normalizeMember, openFirebase } from './access.js?v=13';
 import { directTransportKey, endDirectConversation, removeDirectInvite, respondDirect, watchDirectContacts, watchDirectRoom } from './direct.js?v=13';
 import { createRoomChats } from './room-chats.js?v=14';
 import { renderTheme, roomKeyPattern } from './theme.js?v=9';
-import { createHudAlert } from './hud-alert.js?v=13';
+import { createHudAlert } from './hud-alert.js?v=18';
 import { createPersonalBackground } from './personal-background.js?v=13';
-import { createSharedMedia, streamMime } from './shared-media.js?v=13';
+import { createSharedMedia, streamMime } from './shared-media.js?v=18';
 import { findYouTubeVideos } from './youtube-links.js?v=15';
-import { createGamesPanel } from './games-ui.js?v=17';
+import { createGamesPanel } from './games-ui.js?v=18';
 import { createWhiteboardPanel } from './whiteboard-ui.js?v=17';
 
 // Trystero uses this API when joining a room. Firestorm still ships CEF 118.
@@ -63,19 +63,22 @@ const browserTestExit = byId('browser-test-exit');
 const roomSwitch = byId('room-switch');
 const directOpen = byId('direct-open');
 const roomTarget = byId('room-target');
-const directDialog = byId('direct-dialog');
+const roomHome = byId('room-home');
+const roomHomeTitle = byId('room-home-title');
+const manageOpen = byId('room-manage-open');
+const manageDialog = byId('room-manage-dialog');
 const directForm = byId('direct-form');
 const directMember = byId('direct-member');
 const directStatus = byId('direct-status');
 const directContacts = byId('direct-contacts');
-const roomOverview = byId('room-overview');
-const createToggle = byId('room-create-toggle');
 const createForm = byId('room-create-form');
 const roomNameInput = byId('room-name');
-const manageView = byId('room-manage');
+const createInvite = byId('room-create-invite');
+const createSubmit = byId('room-create-submit');
 const manageTitle = byId('room-manage-title');
 const roomMembers = byId('room-members');
 const manageActions = byId('room-manage-actions');
+const manageStatus = byId('room-manage-status');
 const embeddedViewer = /\b(?:SecondLife\/|Dullahan:)/i.test(navigator.userAgent);
 const browserTest = !embeddedViewer && new URLSearchParams(location.search).get('teste') === '1';
 const browserTestLogin = './admin/?teste=1';
@@ -116,8 +119,9 @@ let clipboardReadSession;
 let followingLatest = true;
 let lastAutoScrollTop;
 let unreadMessages = 0;
-let unreadInvites = 0;
 let unreadGameInvites = 0;
+let pendingConversationInvites = [];
+let seenConversationInvites = new Set();
 const hudAlert = createHudAlert();
 const attachmentViewer = document.createElement('dialog');
 const attachmentViewerImage = document.createElement('img');
@@ -152,10 +156,10 @@ if (savedWritingLanguage !== writingLanguage.value) preference(writeLanguageKey,
 const personalBackground = createPersonalBackground({ t, validateImage: validBackgroundImage });
 const sharedMedia = createSharedMedia({
   panel: byId('shared-media'), player: byId('shared-player'), status: byId('shared-status'),
-  accept: byId('shared-accept'), decline: byId('shared-decline'), stop: byId('shared-stop'), t,
+  accept: byId('shared-accept'), decline: byId('shared-decline'), stop: byId('shared-stop'), t, avatarLabel,
 });
-const gamesPanel = createGamesPanel({ t, onPending(count) {
-  unreadGameInvites = count;
+const gamesPanel = createGamesPanel({ t, avatarLabel, onPending(count) {
+  unreadGameInvites = gamesPanel.open && pageHasAttention() ? 0 : count;
   renderUnread();
 } });
 const whiteboardPanel = createWhiteboardPanel();
@@ -164,9 +168,33 @@ function t(key) {
   return copy[readLanguage.value]?.[key] ?? copy.en[key] ?? '';
 }
 
+function cleanDisplayName(value) {
+  if (typeof value !== 'string' || value.length > 96) return '';
+  const name = value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  return name === '???' || name === 'Loading...' ? '' : name;
+}
+
+function avatarLabel(username) {
+  const displayName = directContext?.displayNames.get(normalizeMember(username));
+  return displayName && displayName.toLowerCase() !== username.toLowerCase() ? `${displayName} (${username})` : username;
+}
+
+function rememberAvatarName(name, value) {
+  const context = directContext;
+  const displayName = cleanDisplayName(value);
+  if (!context || !displayName) return;
+  const key = normalizeMember(name);
+  if (!key || key === context.self || context.displayNames.get(key) === displayName) return;
+  context.displayNames.set(key, displayName);
+  renderDirect();
+  gamesPanel.render();
+  sharedMedia.render();
+}
+
 function renderUnread() {
   unreadButton.hidden = unreadMessages === 0;
   unreadButton.textContent = t(unreadMessages === 1 ? 'oneUnreadMessage' : 'unreadMessages').replace('{count}', unreadMessages);
+  const unreadInvites = pendingConversationInvites.filter((id) => !seenConversationInvites.has(id)).length;
   hudAlert.setUnread(Math.min(999, unreadMessages + unreadInvites + unreadGameInvites));
 }
 
@@ -177,8 +205,41 @@ function markMessagesRead() {
 }
 
 function notifyMessage() {
+  if (canReadMessages()) {
+    markMessagesRead();
+    return;
+  }
   unreadMessages = Math.min(999, unreadMessages + 1);
   renderUnread();
+}
+
+function pageHasAttention(confirmed = false) {
+  return !document.hidden && (confirmed || document.hasFocus());
+}
+
+function canReadMessages(confirmed = false) {
+  return isCurrent(session) && !conversation.closest('#chat').hidden && followingLatest
+    && !document.querySelector('dialog:modal') && pageHasAttention(confirmed);
+}
+
+function setConversationInviteAlerts(pending) {
+  const known = new Set(pending);
+  pendingConversationInvites = pending;
+  seenConversationInvites = byId('room-home')?.hidden === false && pageHasAttention()
+    ? known : new Set([...seenConversationInvites].filter((id) => known.has(id)));
+  renderUnread();
+}
+
+function markVisibleNotificationsRead(confirmed = false) {
+  if (!pageHasAttention(confirmed)) return;
+  if (gamesPanel.open) {
+    if (!unreadGameInvites) return;
+    unreadGameInvites = 0;
+    renderUnread();
+  } else if (!document.querySelector('dialog:modal') && byId('room-home')?.hidden === false) {
+    seenConversationInvites = new Set(pendingConversationInvites);
+    renderUnread();
+  } else if (canReadMessages(confirmed)) markMessagesRead();
 }
 
 function sameRoom(first, second) {
@@ -246,6 +307,7 @@ function showStatus(status) {
   const welcome = byId('welcome');
   welcome.hidden = false;
   welcome.dataset.loading = String(status === 'joining' || status === 'browserTestChecking');
+  roomHome.hidden = true;
   byId('chat').hidden = true;
 }
 
@@ -319,9 +381,21 @@ async function syncRoom(next) {
     const active = directContext?.roomState?.active;
     return active?.id === joined.roomId && Object.hasOwn(active.members, member) && active.members[member] === 'accepted';
   };
+  const sendProfile = (peerId, reply) => {
+    if (!isCurrent(joined) || !peerId) return;
+    const displayName = directContext?.displayNames.get(normalizeMember(joined.name)) ?? '';
+    void channel.send({ type: 'profile', name: joined.name, displayName, reply }, { target: peerId }).catch(() => {});
+  };
   channel.onReceive(({ byteLength }) => byteLength <= 4096);
-  channel.onMessage((value) => {
-    if (!isCurrent(joined) || !validMessage(value) || !isPeer(value.name)) return;
+  channel.onMessage((value, { peerId }) => {
+    if (!isCurrent(joined) || !validAuthor(value?.name) || !isPeer(value.name)) return;
+    if (value.type === 'profile') {
+      rememberAvatarName(value.name, value.displayName);
+      if (value.reply === true) sendProfile(peerId, false);
+      return;
+    }
+    if (!validMessage(value)) return;
+    rememberAvatarName(value.name, value.displayName);
     addMessage(value, false);
     notifyMessage();
   });
@@ -334,12 +408,14 @@ async function syncRoom(next) {
     if (!isCurrent(joined) || !(bytes instanceof Uint8Array) || !validAttachment(metadata, bytes.byteLength)
       || !isPeer(metadata.name)
       || !matchesMedia(bytes, metadata.mime)) return false;
+    rememberAvatarName(metadata.name, metadata.displayName);
     addAttachment(metadata, bytes, false);
     notifyMessage();
     return true;
   });
-  room.onPeerJoin(() => {
+  room.onPeerJoin(({ peerId }) => {
     joined.networkIssue = false;
+    sendProfile(peerId, true);
     renderPresence();
   });
   room.onPeerLeave(renderPresence);
@@ -351,14 +427,8 @@ async function syncRoom(next) {
   sharedMedia.attach(room, { name: joined.name, isPeer });
   gamesPanel.attach(room, { name: joined.name, isPeer });
   whiteboardPanel.attach(room, { name: joined.name, isPeer });
-  showConversation(next.name);
+  for (const peerId of Object.keys(room.getPeers())) sendProfile(peerId, true);
   renderPresence();
-}
-
-function showConversation(name) {
-  byId('avatar-name').textContent = name;
-  byId('welcome').hidden = true;
-  byId('chat').hidden = false;
 }
 
 function stopAccess(status) {
@@ -387,7 +457,7 @@ function clearConversation() {
   byId('send-status').textContent = '';
 }
 
-function applyRoom(config, service, name) {
+function applyRoom(config, service, name, displayName = '') {
   const directEpoch = config?.directEpoch ?? config?.key;
   if (!roomKeyPattern.test(directEpoch)) {
     clearDirectContext();
@@ -398,14 +468,11 @@ function applyRoom(config, service, name) {
   }
   renderTheme(config.theme);
   const context = attachDirectContext(service, name);
+  if (displayName) context.displayNames.set(context.self, displayName);
   const epochChanged = context.directEpoch !== directEpoch;
   context.directEpoch = directEpoch;
   if (epochChanged) updateConversation(context);
-  showConversation(name);
-  if (!context.openedList) {
-    context.openedList = true;
-    openDirectDialog();
-  }
+  byId('welcome').hidden = true;
   renderDirect();
   return true;
 }
@@ -419,6 +486,7 @@ function attachDirectContext(service, name) {
   clearDirectContext();
   const context = {
     service, name, self: normalizeMember(name), peer: '', contacts: new Map(), feedback: '', connectionStatus: '',
+    displayNames: new Map(),
     roomState: { rooms: new Map(), active: null, loading: true },
   };
   directContext = context;
@@ -492,7 +560,8 @@ function clearDirectContext() {
   context?.stop?.();
   context?.contacts.forEach((contact) => contact.stop?.());
   context?.chats?.destroy();
-  if (directDialog.open) directDialog.close();
+  if (manageDialog.open) manageDialog.close();
+  createForm.reset();
   directMember.value = '';
   renderDirect();
 }
@@ -546,12 +615,12 @@ function chooseConversation(context, peer) {
     context.route = undefined;
   }
   updateConversation(context);
-  if (directDialog.open) directDialog.close();
-  renderDirect();
+  showChat(context);
 }
 
-function chooseRoomChat(context, roomId, manage = false) {
+function chooseRoomChat(context, roomId) {
   if (directContext !== context || !context.chats || !context.directEpoch) return;
+  if (context.roomState.rooms.get(roomId)?.status !== 'accepted') return;
   if (context.roomId !== roomId || context.peer) {
     context.peer = '';
     context.roomId = roomId;
@@ -562,53 +631,78 @@ function chooseRoomChat(context, roomId, manage = false) {
     queueRoom(undefined);
     clearConversation();
     context.chats.watchActive(roomId);
+  } else if (!isCurrent(session)) {
+    context.route = undefined;
   }
-  context.managing = manage;
-  context.creating = false;
   updateConversation(context);
-  if (!manage && directDialog.open) directDialog.close();
+  showChat(context);
+}
+
+function showChat(context) {
+  context.chatVisible = true;
+  context.feedback = '';
   renderDirect();
+  directOpen.focus({ preventScroll: true });
+  markVisibleNotificationsRead(true);
+}
+
+function showRoomHome(context) {
+  if (!context?.directEpoch) return;
+  context.chatVisible = false;
+  context.feedback = '';
+  context.confirmEnd = '';
+  renderDirect();
+  roomHomeTitle.focus({ preventScroll: true });
+  markVisibleNotificationsRead(true);
 }
 
 function leaveEndedConversation(context, feedback = 'directEnded') {
   context.peer = '';
   context.roomId = undefined;
-  context.managing = false;
+  context.chatVisible = false;
+  if (manageDialog.open) manageDialog.close();
   context.chats?.watchActive(null);
   context.feedback = feedback;
   clearConversation();
   updateConversation(context);
+  renderDirect();
 }
 
 function renderDirect() {
   const context = directContext;
   const peer = context?.peer;
-  roomSwitch.hidden = !context?.directEpoch;
+  const ready = Boolean(context?.directEpoch) && byId('welcome').hidden;
+  const chatVisible = ready && Boolean(context?.chatVisible);
+  roomHome.hidden = !ready || chatVisible;
+  byId('chat').hidden = !chatVisible;
+  roomSwitch.hidden = !chatVisible;
   const named = context?.roomId && (context.roomState.rooms.get(context.roomId) ?? context.roomState.active);
-  roomTarget.textContent = peer ? t('roomPrivateWith').replace('{name}', memberName(peer)) : named?.title ?? t('roomNothingSelected');
-  emptyMessage.textContent = t(context?.directEpoch && !peer && !context.roomId ? 'roomSelect' : 'empty');
+  roomTarget.textContent = peer ? t('roomPrivateWith').replace('{name}', () => avatarLabel(memberName(peer))) : named?.title ?? '';
+  byId('avatar-name').textContent = context ? avatarLabel(context.name) : '';
+  manageOpen.hidden = !context?.roomId;
+  manageOpen.disabled = context?.roomState.active?.id !== context?.roomId;
   roomSwitch.classList.toggle('is-private', Boolean(peer || context?.roomId));
   const known = context ? [...context.contacts.entries()].filter(([, { room }]) => room && room.status !== 'removed') : [];
   const chats = context ? [...context.roomState.rooms.values()] : [];
-  const pending = known.filter(([, contact]) => contact.room.status === 'pending' && contact.room.from !== context.self).length
-    + chats.filter(({ status }) => status === 'pending').length;
-  directOpen.dataset.count = pending ? String(pending) : '';
-  unreadInvites = pending;
-  renderUnread();
-  const hasConversations = known.length || chats.length;
-  directStatus.textContent = t(context?.feedback || (!hasConversations && context?.roomsUnavailable ? 'roomFeatureUnavailable'
+  const pending = [
+    ...known.filter(([, { room }]) => room.status === 'pending' && room.from !== context.self)
+      .map(([name, { room }]) => `direct:${name}:${room.key}`),
+    ...chats.filter(({ status }) => status === 'pending').map(({ id }) => `room:${id}`),
+  ];
+  directOpen.dataset.count = pending.length ? String(pending.length) : '';
+  setConversationInviteAlerts(pending);
+  const hasConversations = Boolean(known.length || chats.length);
+  directStatus.textContent = t(context?.feedback || (context?.roomsUnavailable || context?.roomState.error ? 'roomFeatureUnavailable'
     : !hasConversations && !context?.roomState.loading ? 'directNoContacts' : ''));
-  if (!directDialog.open) return;
-  roomOverview.hidden = Boolean(context?.managing);
-  manageView.hidden = !context?.managing;
-  createToggle.hidden = Boolean(context?.creating);
-  createToggle.disabled = !context?.chats || Boolean(context.submitting);
-  createToggle.setAttribute('aria-expanded', String(Boolean(context?.creating)));
-  createForm.hidden = !context?.creating;
-  createForm.querySelector('button[type="submit"]').disabled = Boolean(context?.submitting);
+  createSubmit.disabled = !context?.chats || Boolean(context.submitting);
+  createInvite.disabled = Boolean(context?.submitting);
+  roomNameInput.disabled = Boolean(context?.submitting);
   if (!context) return;
-  if (context.managing) renderRoomManagement(context, named);
-  else directContacts.replaceChildren(...[
+  if (manageDialog.open) {
+    manageStatus.textContent = t(context.feedback);
+    renderRoomManagement(context, named);
+  }
+  if (!roomHome.hidden) directContacts.replaceChildren(...[
     ...chats.sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || a.title.localeCompare(b.title))
       .map((chat) => roomChatItem(context, chat)),
     ...known.map(([other, contact]) => directContactItem(context, other, contact.room)),
@@ -620,6 +714,7 @@ function roomAction(context, label, action) {
   button.type = 'button';
   button.textContent = t(label);
   button.disabled = Boolean(context.submitting);
+  if (label === 'directOpen' || label === 'directAccept') button.className = 'primary';
   button.addEventListener('click', action);
   return button;
 }
@@ -634,17 +729,14 @@ function roomChatItem(context, chat) {
   status.className = 'direct-contact-status';
   actions.className = 'direct-contact-actions';
   if (chat.status === 'pending') {
-    status.textContent = t('roomInvitedBy').replace('{name}', memberName(chat.owner));
+    status.textContent = t('roomInvitedBy').replace('{name}', () => avatarLabel(memberName(chat.owner)));
     const answer = (accept) => runDirectAction(context, async () => {
       await context.chats.respond(chat.id, accept);
-      if (directContext === context && accept) chooseRoomChat(context, chat.id);
     });
     actions.append(roomAction(context, 'directAccept', () => { void answer(true); }));
     actions.append(roomAction(context, 'directDecline', () => { void answer(false); }));
   } else {
-    status.textContent = t(chat.owner === context.self ? 'roomOwner' : 'roomParticipant');
     actions.append(roomAction(context, 'directOpen', () => chooseRoomChat(context, chat.id)));
-    actions.append(roomAction(context, 'roomManage', () => chooseRoomChat(context, chat.id, true)));
   }
   row.append(title, status, actions);
   return row;
@@ -666,7 +758,7 @@ function renderRoomManagement(context, named) {
     const name = document.createElement('strong');
     const role = document.createElement('span');
     row.className = 'direct-contact';
-    name.textContent = memberName(key);
+    name.textContent = avatarLabel(memberName(key));
     role.className = 'direct-contact-status';
     role.textContent = t(key === room.owner ? 'roomOwner' : status === 'pending' ? 'roomPendingMember' : 'roomParticipant');
     row.append(name, role);
@@ -707,7 +799,7 @@ function directContactItem(context, peer, room) {
   const status = document.createElement('span');
   const actions = document.createElement('div');
   li.className = 'direct-contact';
-  name.textContent = memberName(peer);
+  name.textContent = avatarLabel(memberName(peer));
   status.className = 'direct-contact-status';
   actions.className = 'direct-contact-actions';
   const button = (label, select) => actions.append(roomAction(context, label, select));
@@ -733,14 +825,15 @@ function directContactItem(context, peer, room) {
   return li;
 }
 
-function openDirectDialog() {
-  if (!directContext?.directEpoch) return;
-  directContext.feedback = '';
-  directContext.confirmEnd = '';
-  directContext.confirmMember = undefined;
-  directContext.managing = false;
-  directContext.creating = false;
-  if (!directDialog.open) directDialog.showModal();
+function openRoomManagement() {
+  const context = directContext;
+  const active = context?.roomState.active;
+  if (!context?.chatVisible || !active || active.id !== context.roomId || manageDialog.open) return;
+  context.feedback = '';
+  context.confirmMember = undefined;
+  directMember.value = '';
+  manageTitle.textContent = active.title;
+  manageDialog.showModal();
   renderDirect();
 }
 
@@ -768,7 +861,6 @@ async function answerDirect(context, peer, original, status) {
     const contact = context.contacts.get(peer);
     if (!contact) return;
     contact.room = next;
-    if (status === 'accepted') chooseConversation(context, peer);
   });
 }
 
@@ -777,7 +869,7 @@ async function removeInvite(context, peer, room) {
     await removeDirectInvite(context.service, context.self, peer, room);
     if (directContext !== context) return;
     context.feedback = room.status === 'pending' ? 'directInviteCancelled' : 'directInviteRemoved';
-    if (directDialog.open && !createToggle.disabled) createToggle.focus();
+    if (!roomHome.hidden) roomHomeTitle.focus({ preventScroll: true });
   });
 }
 
@@ -787,26 +879,33 @@ async function endConversation(context, peer, room) {
     await endDirectConversation(context.service, context.self, peer, room);
     if (directContext !== context) return;
     context.feedback = 'directEnded';
-    if (directDialog.open && !createToggle.disabled) createToggle.focus();
+    if (!roomHome.hidden) roomHomeTitle.focus({ preventScroll: true });
   });
 }
 
 async function handleRoomCreate(event) {
   event.preventDefault();
   const context = directContext;
-  if (!context?.chats || !context.creating) return;
+  if (!context?.chats || roomHome.hidden) return;
   const title = roomNameInput.value.trim();
   if (!title || title.length > roomNameInput.maxLength) {
     context.feedback = 'roomInvalidName';
     renderDirect();
     return;
   }
+  const invite = createInvite.value.trim();
+  const peer = normalizeMember(invite);
+  if (invite && (!peer || peer === context.self)) {
+    context.feedback = 'directInvalid';
+    renderDirect();
+    createInvite.focus();
+    return;
+  }
   await runDirectAction(context, async () => {
-    const roomId = await context.chats.create(title);
+    await context.chats.create(title, peer ? [peer] : []);
     if (directContext !== context) return;
-    roomNameInput.value = '';
+    createForm.reset();
     context.feedback = 'roomCreated';
-    if (directDialog.open) chooseRoomChat(context, roomId, true);
   });
 }
 
@@ -826,7 +925,7 @@ async function handleRoomInvite(event) {
     if (directContext !== context) return;
     directMember.value = '';
     context.feedback = 'directInvited';
-    if (context.managing && directDialog.open) directMember.focus();
+    if (manageDialog.open) directMember.focus();
   });
 }
 
@@ -870,8 +969,10 @@ async function connectBrowserTest() {
       try {
         await service.signOut();
       } catch {
-        sendStatus = 'browserTestExitFailed';
-        byId('send-status').textContent = t(sendStatus);
+        if (directContext) {
+          directContext.feedback = 'browserTestExitFailed';
+          renderDirect();
+        }
         browserTestExit.disabled = false;
       }
     });
@@ -907,13 +1008,17 @@ async function connectHud() {
     const authorized = await authorization;
     if (attempt !== accessAttempt) return;
     const { service, identity } = authorized;
+    const displayKey = `chat-hud.display-name.${identity.name}`;
+    const displayFromHud = code && code === identity.grant ? cleanDisplayName(params.get('display')) : '';
+    if (displayFromHud) preference(displayKey, displayFromHud);
+    const displayName = displayFromHud || cleanDisplayName(preference(displayKey));
     hudAlert.connect(service, identity.grant);
     unsubscribe?.();
     clearTimeout(expiryTimer);
     expiryTimer = setTimeout(() => stopAccess('accessExpired'), identity.expiresAt - Date.now());
     unsubscribe = service.watch('room', (config) => {
       if (attempt !== accessAttempt) return;
-      if (applyRoom(config, service, identity.name) && code && location.hash === accessHash) {
+      if (applyRoom(config, service, identity.name, displayName) && code && location.hash === accessHash) {
         history.replaceState(null, '', location.pathname + location.search);
         void service.set(`grants/${code}/ready`, true).catch(() => {});
       }
@@ -995,7 +1100,10 @@ async function sendAttachment(file) {
     return setAttachmentStatus(isAudio ? 'audioAttachmentTooLarge' : 'imageAttachmentTooLarge');
   }
 
-  const metadata = { name: active.name, filename: cleanFilename(file.name, extension), mime };
+  const metadata = {
+    name: active.name, displayName: directContext.displayNames.get(normalizeMember(active.name)),
+    filename: cleanFilename(file.name, extension), mime,
+  };
   const controller = new AbortController();
   active.attachmentUpload = controller;
   renderPresence();
@@ -1064,7 +1172,7 @@ function stagePastedImage(blob, mime = blob.type) {
 }
 
 function handlePastedImage(event) {
-  if (!isCurrent(session) || directDialog.open || helpDialog.open || attachmentViewer.open
+  if (!isCurrent(session) || !roomHome.hidden || manageDialog.open || helpDialog.open || attachmentViewer.open
     || gamesPanel.open || whiteboardPanel.open || youtubeDialog.matches(':modal')) return;
   const clipboard = event.clipboardData;
   if (!clipboard) return;
@@ -1106,7 +1214,10 @@ async function sendMessage(event) {
   const active = session;
   const text = messageInput.value.trim();
   if (!isCurrent(active) || sendButton.disabled || !text) return;
-  const value = { name: active.name, text, language: writingLanguage.value };
+  const value = {
+    name: active.name, displayName: directContext.displayNames.get(normalizeMember(active.name)),
+    text, language: writingLanguage.value,
+  };
   sendStatus = '';
   byId('send-status').textContent = '';
   active.sending = true;
@@ -1226,7 +1337,8 @@ function createMessageElement(name, own) {
   const header = document.createElement('p');
   element.className = own ? 'message own' : 'message';
   header.className = 'message-meta';
-  header.textContent = name;
+  header.dir = 'auto';
+  header.textContent = avatarLabel(name);
   element.append(header);
   return element;
 }
@@ -1451,6 +1563,7 @@ conversation.addEventListener('scroll', () => {
   // Resize can increase the scrollable height before an automatic scroll event is delivered.
   if (followingLatest && position === lastAutoScrollTop) return;
   followingLatest = conversation.scrollHeight - conversation.clientHeight - position < 3;
+  if (followingLatest) markVisibleNotificationsRead();
 });
 const scrollObserver = new ResizeObserver(scrollToLatest);
 scrollObserver.observe(conversation);
@@ -1467,8 +1580,15 @@ unreadButton.addEventListener('click', () => {
   scrollToLatest();
   markMessagesRead();
 });
-conversation.addEventListener('pointerdown', markMessagesRead);
-messageInput.addEventListener('focus', markMessagesRead);
+for (const event of ['pointerenter', 'pointerdown', 'focusin']) {
+  conversation.addEventListener(event, () => markVisibleNotificationsRead(true));
+}
+messageInput.addEventListener('focus', () => markVisibleNotificationsRead(true));
+byId('room-home').addEventListener('pointerdown', () => markVisibleNotificationsRead(true));
+byId('games-open').addEventListener('click', () => markVisibleNotificationsRead(true));
+document.addEventListener('close', () => markVisibleNotificationsRead(), true);
+document.addEventListener('visibilitychange', () => markVisibleNotificationsRead());
+window.addEventListener('focus', () => markVisibleNotificationsRead());
 settingsOpen.addEventListener('click', () => settingsDialog.showModal());
 byId('settings-close').addEventListener('click', () => settingsDialog.close());
 settingsDialog.addEventListener('close', () => settingsOpen.focus());
@@ -1514,32 +1634,13 @@ attachmentViewer.addEventListener('close', () => {
 });
 reconnect.addEventListener('click', () => { void connectHud(); });
 hudRetry.href = 'secondlife:///app/chat/578931427/hud-refresh-v9';
-directOpen.addEventListener('click', () => openDirectDialog());
-createToggle.addEventListener('click', () => {
-  if (!directContext?.chats) return;
-  directContext.creating = true;
-  directContext.feedback = '';
-  renderDirect();
-  roomNameInput.focus();
-});
-byId('room-create-cancel').addEventListener('click', () => {
-  if (!directContext) return;
-  directContext.creating = false;
-  renderDirect();
-  createToggle.focus();
-});
-byId('room-manage-back').addEventListener('click', () => {
-  if (!directContext) return;
-  directContext.managing = false;
-  directContext.confirmMember = undefined;
-  directMember.value = '';
-  renderDirect();
-});
+directOpen.addEventListener('click', () => showRoomHome(directContext));
+manageOpen.addEventListener('click', openRoomManagement);
 createForm.addEventListener('submit', (event) => { void handleRoomCreate(event); });
 directForm.addEventListener('submit', (event) => { void handleRoomInvite(event); });
-byId('direct-close').addEventListener('click', () => directDialog.close());
-directDialog.addEventListener('close', () => {
-  if (!roomSwitch.hidden) directOpen.focus();
+byId('room-manage-close').addEventListener('click', () => manageDialog.close());
+manageDialog.addEventListener('close', () => {
+  if (!roomSwitch.hidden && !manageOpen.hidden) manageOpen.focus();
 });
 helpOpen.addEventListener('click', () => helpDialog.showModal());
 byId('help-close').addEventListener('click', () => helpDialog.close());

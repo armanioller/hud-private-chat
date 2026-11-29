@@ -6,7 +6,7 @@ const ruleLabels = { checkers: 'gamesCheckersRules', tic: 'gamesTicRules', hangm
 const notices = { declined: 'gamesDeclined', left: 'gamesLeft', timeout: 'gamesTimeout', failed: 'gamesFailed' };
 const pieceLabels = ['gamesEmptyCell', 'gamesGoldMan', 'gamesGoldKing', 'gamesPurpleMan', 'gamesPurpleKing'];
 
-export function createGamesPanel({ t, onPending }) {
+export function createGamesPanel({ t, avatarLabel, onPending }) {
   const byId = (id) => document.getElementById(id);
   const entry = byId('games-open');
   const dialog = byId('games-dialog');
@@ -47,7 +47,7 @@ export function createGamesPanel({ t, onPending }) {
 
   function renderLobby() {
     const previous = peerSelect.value;
-    peerSelect.replaceChildren(...state.peers.map(({ peerId, name }) => new Option(name, peerId)));
+    peerSelect.replaceChildren(...state.peers.map(({ peerId, name }) => new Option(avatarLabel(name), peerId)));
     if (state.peers.some(({ peerId }) => peerId === previous)) peerSelect.value = previous;
     peerSelect.disabled = state.peers.length === 0;
     inviteButton.disabled = peerSelect.disabled;
@@ -164,7 +164,8 @@ export function createGamesPanel({ t, onPending }) {
   }
 
   function renderMatch(game) {
-    const { state: position, name, player } = game;
+    const { state: position, player } = game;
+    const name = avatarLabel(game.name);
     const title = format('gamesPlaying', { game: t(gameLabels[game.kind]), name });
     let outcome;
     if (position.turn === null) {
@@ -192,7 +193,7 @@ export function createGamesPanel({ t, onPending }) {
     if (invitation) {
       const incoming = invitation.direction === 'incoming';
       status.textContent = invitation.phase === 'accepting' ? t('gamesAccepting')
-        : format(incoming ? 'gamesIncoming' : 'gamesWaitingReply', { name: invitation.name, game: t(gameLabels[invitation.kind]) });
+        : format(incoming ? 'gamesIncoming' : 'gamesWaitingReply', { name: avatarLabel(invitation.name), game: t(gameLabels[invitation.kind]) });
       accept.hidden = decline.hidden = !incoming;
       accept.disabled = decline.disabled = invitation.phase === 'accepting';
       cancel.hidden = incoming;

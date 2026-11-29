@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <title>Chat HUD · Second Life</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=17">
-<script type="module" src="./app.js?v=17"></script>
+<link rel="stylesheet" href="./style.css?v=18">
+<script type="module" src="./app.js?v=18"></script>
 
 <main class="hud">
   <section id="welcome" class="welcome" aria-labelledby="welcome-title" data-loading="true">
@@ -19,6 +19,29 @@
       <a id="hud-retry" class="primary welcome-action" href="secondlife:///app/chat/578931427/hud-refresh-v9" data-text="hudRetry" hidden>Reconnect HUD</a>
       <noscript>Enable JavaScript to use the HUD.</noscript>
     </div>
+  </section>
+
+  <section id="room-home" class="room-home" aria-labelledby="room-home-title" hidden>
+    <header class="room-home-header">
+      <h1 id="room-home-title" data-text="directTitle" tabindex="-1">Conversations</h1>
+      <button id="browser-test-exit" class="browser-test-exit text-button" type="button" data-text="browserTestExit" hidden>Sign out</button>
+    </header>
+    <form id="room-create-form" class="room-create-form" aria-labelledby="room-create-title">
+      <h2 id="room-create-title" data-text="roomCreate">New conversation</h2>
+      <div class="room-create-fields">
+        <label for="room-name">
+          <span data-text="roomName">Conversation name</span>
+          <input id="room-name" type="text" maxlength="48" autocomplete="off" required>
+        </label>
+        <label for="room-create-invite">
+          <span data-text="roomCreateInvite">Username to invite (optional)</span>
+          <input id="room-create-invite" type="text" maxlength="63" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+        <button id="room-create-submit" class="primary" type="submit" data-text="roomCreateSubmit" disabled>Create</button>
+      </div>
+    </form>
+    <p id="direct-status" class="notice" role="status"></p>
+    <ul id="direct-contacts" class="direct-contacts" data-label="directTitle" aria-label="Conversations"></ul>
   </section>
 
   <section id="chat" class="chat" aria-labelledby="room-title" hidden>
@@ -73,7 +96,8 @@
     </div>
     <div class="composer-online">
       <nav id="room-switch" class="room-switch" data-label="roomSwitch" aria-label="Conversations" hidden>
-        <button id="direct-open" type="button" data-text="roomDirect" aria-haspopup="dialog" aria-controls="direct-dialog">Conversations</button>
+        <button id="direct-open" type="button" data-text="roomGoBack" aria-controls="room-home">Back</button>
+        <button id="room-manage-open" type="button" data-text="roomManage" aria-haspopup="dialog" aria-controls="room-manage-dialog" hidden>Participants</button>
         <button id="games-open" type="button" data-text="gamesTitle" aria-haspopup="dialog" aria-controls="games-dialog" disabled>Games</button>
         <button id="whiteboard-open" type="button" data-text="whiteboardTitle" aria-haspopup="dialog" aria-controls="whiteboard-dialog" disabled>Whiteboard</button>
         <span id="room-target" class="room-target" role="status"></span>
@@ -82,7 +106,6 @@
         <p id="presence" role="status"></p>
         <button id="unread-button" class="unread-button" type="button" hidden></button>
         <p id="avatar-name" class="avatar-name"></p>
-        <button id="browser-test-exit" class="browser-test-exit text-button" type="button" data-text="browserTestExit" hidden>Sign out</button>
       </div>
       <div id="attachment-preview" class="attachment-preview" role="group" aria-labelledby="attachment-preview-name" hidden>
         <img id="attachment-preview-image" alt="" hidden>
@@ -159,37 +182,21 @@
     </div>
   </dialog>
 
-  <dialog id="direct-dialog" class="direct-dialog conversations-dialog" aria-labelledby="direct-title">
+  <dialog id="room-manage-dialog" class="direct-dialog conversations-dialog" aria-labelledby="room-manage-title">
     <header class="direct-header">
-      <h2 id="direct-title" data-text="directTitle">Conversations</h2>
-      <button id="direct-close" class="help-button" type="button" data-label="directClose" aria-label="Close conversations">×</button>
+      <h2 id="room-manage-title" class="room-manage-title"></h2>
+      <button id="room-manage-close" class="help-button" type="button" data-label="roomManageClose" aria-label="Close participants">×</button>
     </header>
-    <div id="room-overview">
-      <button id="room-create-toggle" class="primary" type="button" aria-controls="room-create-form" aria-expanded="false" data-text="roomCreate" hidden>New conversation</button>
-      <form id="room-create-form" class="room-create-form" hidden>
-        <label for="room-name" data-text="roomName">Conversation name</label>
-        <div class="direct-form-row">
-          <input id="room-name" type="text" maxlength="48" autocomplete="off" required>
-          <button id="room-create-submit" class="primary" type="submit" data-text="roomCreateSubmit">Create</button>
-          <button id="room-create-cancel" type="button" data-text="directEndCancel">Go back</button>
-        </div>
-      </form>
-      <ul id="direct-contacts" class="direct-contacts"></ul>
-    </div>
-    <section id="room-manage" aria-labelledby="room-manage-title" hidden>
-      <button id="room-manage-back" class="room-back" type="button" data-text="roomBack">Back to conversations</button>
-      <h3 id="room-manage-title" class="room-manage-title"></h3>
-      <form id="direct-form" hidden>
-        <label for="direct-member" data-text="directMember">Second Life username</label>
-        <div class="direct-form-row">
-          <input id="direct-member" type="text" maxlength="63" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-          <button id="room-invite-submit" class="primary" type="submit" data-text="directInvite">Invite</button>
-        </div>
-      </form>
-      <ul id="room-members" class="direct-contacts" data-label="roomManage" aria-label="Participants"></ul>
-      <div id="room-manage-actions" class="direct-contact-actions"></div>
-    </section>
-    <p id="direct-status" class="notice" role="status"></p>
+    <form id="direct-form" hidden>
+      <label for="direct-member" data-text="directMember">Second Life username</label>
+      <div class="direct-form-row">
+        <input id="direct-member" type="text" maxlength="63" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+        <button id="room-invite-submit" class="primary" type="submit" data-text="directInvite">Invite</button>
+      </div>
+    </form>
+    <ul id="room-members" class="direct-contacts" data-label="roomManage" aria-label="Participants"></ul>
+    <div id="room-manage-actions" class="direct-contact-actions"></div>
+    <p id="room-manage-status" class="notice" role="status"></p>
   </dialog>
 
   <dialog id="settings-dialog" class="direct-dialog settings-dialog" aria-labelledby="settings-title">
@@ -223,11 +230,11 @@
     <div class="help-content">
       <section>
         <h3 data-text="helpStartTitle">Join the chat</h3>
-        <p data-text="helpStartBody">Wear the HUD in Second Life and select Conversations to open your chats and invitations. Use Reconnect HUD when your access expires.</p>
+        <p data-text="helpStartBody">Wear the HUD in Second Life. Your conversations and invitations appear on the home screen. Select Enter to open a chat and Back to return to the list. Use Reconnect HUD when your access expires.</p>
       </section>
       <section>
         <h3 data-text="helpDirectTitle">Talk privately</h3>
-        <p data-text="helpDirectBody">Choose New conversation, give it a name, then invite people by their Second Life usernames under Participants. They join after accepting. Open a chat from Conversations and check its name before sending.</p>
+        <p data-text="helpDirectBody">Give your new conversation a name. Invite someone by their Second Life username when you create it or under Participants in the chat. Each person accepts their invitation in their own HUD.</p>
       </section>
       <section>
         <h3 data-text="helpReadTitle">Read in your language</h3>

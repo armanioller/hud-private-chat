@@ -27,6 +27,7 @@ string DRAG_KEY = "chatHud.dragAppearance";
 string BACKDROP_KEY = "chatHud.dragBackdrop";
 string BAR_COLOR_KEY = "chatHud.barColor";
 string UNREAD_KEY = "chatHud.unread";
+integer UNREAD_PANEL_OPEN_MESSAGE = 0x485544;
 string PANEL_KEY = "chatHud.openPanelLayout";
 string PANEL_FACE_KEY = "chatHud.hiddenPanelFace";
 string OLD_PANEL_KEY = "chatHud.expandedPanelPosition";
@@ -607,6 +608,7 @@ togglePanel()
         minimized = FALSE;
         drawFrame(width, anchor);
         showPanelWhenReady();
+        if (unreadCount > 0) llMessageLinked(panel, UNREAD_PANEL_OPEN_MESSAGE, "panel-open", llGetOwner());
         return;
     }
     if (!rememberPanel(width)) return;

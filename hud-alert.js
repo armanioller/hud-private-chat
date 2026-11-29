@@ -2,13 +2,18 @@ const grantPattern = /^[a-f0-9-]{36}$/;
 const maxUnread = 999;
 const settleDelay = 200;
 const retryDelay = 1_000;
+const maxRetryDelay = 15_000;
 
 export function createHudAlert() {
   let binding;
   let unread = 0;
 
-  function queue(target, delay = settleDelay) {
+  function queue(target, delay = unread === 0 ? 0 : settleDelay) {
     if (target !== binding || target.sending || target.timer || target.sent === unread) return;
+    if (delay === 0) {
+      void send(target);
+      return;
+    }
     target.timer = setTimeout(() => {
       target.timer = undefined;
       void send(target);
@@ -26,8 +31,12 @@ export function createHudAlert() {
     } catch (error) {
       target.sending = false;
       if (target !== binding) return;
+      target.sent = undefined;
       if (count !== unread) queue(target);
-      else if (!/permission.denied/i.test(error?.code ?? '') && ++target.retries <= 2) queue(target, retryDelay);
+      else if (!/permission.denied/i.test(error?.code ?? '')) {
+        target.retries = Math.min(target.retries + 1, 5);
+        queue(target, Math.min(maxRetryDelay, retryDelay * 2 ** (target.retries - 1)));
+      }
       return;
     }
     target.sending = false;
@@ -52,6 +61,10 @@ export function createHudAlert() {
       if (next === unread) return;
       unread = next;
       if (!binding) return;
+      if (next === 0 || binding.retries > 0) {
+        clearTimeout(binding.timer);
+        binding.timer = undefined;
+      }
       binding.retries = 0;
       queue(binding);
     },
