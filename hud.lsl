@@ -4,29 +4,34 @@ string DATABASE_URL = ""; // Sem barra final.
 string API_KEY = "";
 string HUD_EMAIL = "";
 string HUD_PASSWORD = "";
-string STARTUP_TEXTURE = ""; // UUID opcional da capa na face do chat.
+string STARTUP_TEXTURE = "c1ae4dfe-7cce-9b75-e9f7-816cdfa959e2"; // Capa na face do chat.
 integer MEDIA_FACE = 4;
 integer THEME_INTERVAL = 3;
+integer UNREAD_INTERVAL = 3;
 integer GRANT_INTERVAL = 14400;
 integer STARTUP_PROBE_DELAY = 15;
 integer RECONNECT_CHANNEL = 578931427;
 string RECONNECT_COMMAND = "hud-refresh-v9";
 integer RECONNECT_INTERVAL = 10;
 string BAR_COLOR_KEY = "chatHud.barColor";
+string UNREAD_KEY = "chatHud.unread";
 string DEFAULT_ACCENT = "#cef477";
 
 key loginRequest = NULL_KEY;
 key grantRequest = NULL_KEY;
 key themeRequest = NULL_KEY;
 key readyRequest = NULL_KEY;
+key unreadRequest = NULL_KEY;
 string pendingCode;
 string probeCode;
+string activeCode;
 string authToken;
 key avatar;
 integer approved;
 integer tokenUntil;
 integer grantAt;
 integer themeAt;
+integer unreadAt;
 integer retryAt;
 integer readingAccent;
 integer probeFirstGrant;
@@ -92,14 +97,24 @@ requestColor(string field)
     if (themeRequest == NULL_KEY) themeAt = llGetUnixTime() + 40;
 }
 
+requestUnread(integer now)
+{
+    unreadAt = now + UNREAD_INTERVAL;
+    unreadRequest = llHTTPRequest(DATABASE_URL + "/privateChatHud/grants/" + activeCode + "/unread.json?auth=" + llEscapeURL(authToken),
+        [HTTP_METHOD, "GET"], "");
+    if (unreadRequest == NULL_KEY) unreadAt = now + 20;
+}
+
 poll()
 {
     if (!llGetAttached() || avatar != llGetOwner()) return;
-    if (loginRequest != NULL_KEY || grantRequest != NULL_KEY || themeRequest != NULL_KEY || readyRequest != NULL_KEY) return;
+    if (loginRequest != NULL_KEY || grantRequest != NULL_KEY || readyRequest != NULL_KEY) return;
     integer now = llGetUnixTime();
     integer needsGrant = now >= grantAt;
     integer needsProbe = probeCode != "" && now >= probeAt;
-    if (now < retryAt || (!needsGrant && !needsProbe && (!approved || now < themeAt))) return;
+    integer needsTheme = approved && themeRequest == NULL_KEY && now >= themeAt;
+    integer needsUnread = approved && activeCode != "" && unreadRequest == NULL_KEY && now >= unreadAt;
+    if (now < retryAt || (!needsGrant && !needsProbe && !needsTheme && !needsUnread)) return;
     if (authToken == "" || now >= tokenUntil)
     {
         string credentials = llList2Json(JSON_OBJECT, ["email", HUD_EMAIL, "password", HUD_PASSWORD]);
@@ -119,9 +134,13 @@ poll()
             probeCode = "";
             return;
         }
-        themeAt = now + THEME_INTERVAL;
-        readingAccent = FALSE;
-        requestColor("barColor");
+        if (needsUnread) requestUnread(now);
+        if (needsTheme)
+        {
+            themeAt = now + THEME_INTERVAL;
+            readingAccent = FALSE;
+            requestColor("barColor");
+        }
         return;
     }
 
@@ -149,15 +168,19 @@ stop()
     grantRequest = NULL_KEY;
     themeRequest = NULL_KEY;
     readyRequest = NULL_KEY;
+    unreadRequest = NULL_KEY;
     pendingCode = "";
     probeCode = "";
+    activeCode = "";
     authToken = "";
     avatar = NULL_KEY;
     approved = FALSE;
     grantAt = 0;
     themeAt = 0;
+    unreadAt = 0;
     retryAt = 0;
     reconnectAt = 0;
+    llLinksetDataDelete(UNREAD_KEY);
 }
 
 start()
@@ -165,6 +188,7 @@ start()
     if (!llGetAttached())
     {
         stop();
+        preparePanelTexture();
         return;
     }
     if (avatar == llGetOwner()) return;
@@ -201,6 +225,11 @@ reconnect()
 default
 {
     state_entry() { start(); }
+
+    on_rez(integer parameter)
+    {
+        if (!llGetAttached()) preparePanelTexture();
+    }
 
     touch_start(integer count)
     {
@@ -259,6 +288,9 @@ default
             {
                 approved = TRUE;
                 grantAt = now + GRANT_INTERVAL;
+                activeCode = pendingCode;
+                unreadRequest = NULL_KEY;
+                unreadAt = now;
                 if (probeFirstGrant)
                 {
                     probeFirstGrant = FALSE;
@@ -271,6 +303,9 @@ default
             else if (status == 401 || status == 403)
             {
                 approved = FALSE;
+                activeCode = "";
+                unreadRequest = NULL_KEY;
+                llLinksetDataDelete(UNREAD_KEY);
                 grantAt = now + 60;
                 showChat("#denied");
             }
@@ -286,6 +321,21 @@ default
             readyRequest = NULL_KEY;
             if (status == 200 && (body == "null" || body == "false")) grantAt = 0;
             poll();
+        }
+        else if (request == unreadRequest)
+        {
+            unreadRequest = NULL_KEY;
+            if (status == 200)
+            {
+                integer count = (integer)body;
+                if (count > 0 && count <= 999) llLinksetDataWrite(UNREAD_KEY, (string)count);
+                else llLinksetDataDelete(UNREAD_KEY);
+            }
+            else
+            {
+                if (status == 401 || status == 403) llLinksetDataDelete(UNREAD_KEY);
+                unreadAt = now + 30;
+            }
         }
         else if (request == themeRequest)
         {

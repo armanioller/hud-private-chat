@@ -19,10 +19,14 @@ float RESIZE_SECONDS = 0.38;
 float DRAG_SETTLE_SECONDS = 0.20;
 float ARTWORK_QUIET_SECONDS = 0.12;
 float DRAG_CAPTURE_SPAN = 32.0;
+float SIDE_SWITCH_MARGIN = 0.018;
+float UNREAD_PULSE_INTERVAL = 0.45;
+float UNREAD_PULSE_SECONDS = 3.6;
 integer DATA_NOUPDATE = 5;
 string DRAG_KEY = "chatHud.dragAppearance";
 string BACKDROP_KEY = "chatHud.dragBackdrop";
 string BAR_COLOR_KEY = "chatHud.barColor";
+string UNREAD_KEY = "chatHud.unread";
 string PANEL_KEY = "chatHud.openPanelLayout";
 string PANEL_FACE_KEY = "chatHud.hiddenPanelFace";
 string OLD_PANEL_KEY = "chatHud.expandedPanelPosition";
@@ -41,6 +45,9 @@ integer waitingForPanel;
 integer cameraGranted;
 integer widthMeasured;
 integer barColorPending;
+integer panelAbove;
+integer unreadCount;
+integer unreadHighlight;
 vector barSize;
 vector panelSize;
 vector displayedPanelOffset;
@@ -58,6 +65,9 @@ float showAfter;
 float lastTouch;
 float animationStart;
 float panelDeadline;
+float displayedPanelWidth;
+float unreadPulseUntil;
+float unreadNextPulse;
 float screenWidth = 1.0;
 
 float clamp(float value, float lower, float upper)
@@ -94,8 +104,67 @@ vector configuredBarColor()
 
 applyBarColor()
 {
+    if (dragging || settlingDrag)
+    {
+        barColorPending = TRUE;
+        return;
+    }
     barColorPending = FALSE;
-    if (ready && backdrop) llSetLinkColor(backdrop, configuredBarColor(), BAR_FACE);
+    if (!ready) return;
+    vector color = configuredBarColor();
+    if (!backdrop) color = <1.0, 1.0, 1.0>;
+    if (unreadHighlight)
+    {
+        vector amber = <1.0, 0.68, 0.18>;
+        if (llVecDist(color, amber) < 0.28) color = <0.28, 0.73, 1.0>;
+        else color = amber;
+    }
+    if (backdrop) llSetLinkColor(backdrop, color, BAR_FACE);
+    else llSetLinkColor(bar, color, BAR_FACE);
+}
+
+idleTimer()
+{
+    if (unreadPulseUntil) llSetTimerEvent(UNREAD_PULSE_INTERVAL);
+    else llSetTimerEvent(0.0);
+}
+
+readUnread()
+{
+    integer next = (integer)llLinksetDataRead(UNREAD_KEY);
+    if (next == unreadCount) return;
+    if (next > 0 && !unreadCount)
+    {
+        float now = llGetTime();
+        unreadHighlight = TRUE;
+        unreadPulseUntil = now + UNREAD_PULSE_SECONDS;
+        unreadNextPulse = now + UNREAD_PULSE_INTERVAL;
+    }
+    else if (next <= 0)
+    {
+        unreadHighlight = FALSE;
+        unreadPulseUntil = 0.0;
+    }
+    unreadCount = next;
+    applyBarColor();
+    if (!waitingForPanel && !dragging && !settlingDrag && !showingPanel && !animating) idleTimer();
+}
+
+updateUnreadPulse(float now)
+{
+    if (unreadPulseUntil <= 0.0) return;
+    if (now >= unreadPulseUntil)
+    {
+        unreadPulseUntil = 0.0;
+        unreadHighlight = (unreadCount > 0);
+    }
+    else if (now >= unreadNextPulse)
+    {
+        unreadHighlight = !unreadHighlight;
+        unreadNextPulse = now + UNREAD_PULSE_INTERVAL;
+    }
+    else return;
+    applyBarColor();
 }
 
 integer findParts()
@@ -302,7 +371,7 @@ showArtworkWhenStable()
 
     // Restore the texture and alpha together, with no geometry changes.
     restoreBar(FALSE);
-    llSetTimerEvent(0.0);
+    idleTimer();
 }
 
 integer horizontalSide(integer point)
@@ -363,19 +432,65 @@ vector boundedPosition(vector destination, float width)
     return destination;
 }
 
+vector panelPlacement(float width, vector anchor)
+{
+    if (!isHudPoint(llGetAttached())) return <0.0, width, -(width + barHeight(width)) * 0.5>;
+    float screenZ = anchor.z + verticalAnchor(llGetAttached());
+    float clearance = 0.5 - VERTICAL_MARGIN - barHeight(width) * 0.5;
+    float below = clearance + screenZ;
+    float above = clearance - screenZ;
+    if (below >= width) panelAbove = FALSE;
+    else if (above >= width) panelAbove = TRUE;
+    else if (llFabs(above - below) >= SIDE_SWITCH_MARGIN) panelAbove = (above > below);
+
+    float available = below;
+    float direction = -1.0;
+    if (panelAbove)
+    {
+        available = above;
+        direction = 1.0;
+    }
+    // If neither side fits at this bar position, keep the whole page in view.
+    float panelWidth = smaller(width, available);
+    return <0.0, panelWidth, direction * (panelWidth + barHeight(width)) * 0.5>;
+}
+
 moveRoot(vector destination)
 {
     destination = boundedPosition(destination, barSize.y);
     if (llVecDist(destination, currentBarPosition()) < 0.001) return;
-    if (panel == LINK_ROOT) destination += displayedPanelOffset;
-    llSetLinkPrimitiveParamsFast(LINK_ROOT, [PRIM_POS_LOCAL, destination]);
+    vector placement = panelPlacement(barSize.y, destination);
+    vector offset = <0.0, 0.0, placement.z>;
+    integer offsetChanged = llVecDist(offset, displayedPanelOffset) >= 0.001;
+    if (!offsetChanged) offset = displayedPanelOffset;
+    vector rootPosition = destination;
+    if (panel == LINK_ROOT) rootPosition += offset;
+    list rules = [PRIM_LINK_TARGET, LINK_ROOT, PRIM_POS_LOCAL, rootPosition];
+    if (offsetChanged)
+    {
+        vector barOffset = ZERO_VECTOR;
+        if (panel == LINK_ROOT)
+        {
+            barOffset = -offset;
+            rules += [PRIM_LINK_TARGET, bar, PRIM_POS_LOCAL, barOffset];
+        }
+        else rules += [PRIM_LINK_TARGET, panel, PRIM_POS_LOCAL, offset];
+        if (backdrop && panel == LINK_ROOT)
+            rules += [PRIM_LINK_TARGET, backdrop, PRIM_POS_LOCAL, barOffset + backdropOffset()];
+        displayedPanelOffset = offset;
+    }
+    if (!minimized && llFabs(placement.y - displayedPanelWidth) >= 0.001)
+    {
+        displayedPanelWidth = placement.y;
+        rules += [PRIM_LINK_TARGET, panel, PRIM_SIZE, <PANEL_THICKNESS, placement.y, placement.y>];
+    }
+    llSetLinkPrimitiveParamsFast(LINK_ROOT, rules);
 }
 
 integer rememberPanel(float width)
 {
     vector size = <PANEL_THICKNESS, width, width>;
-    vector position = <0.0, 0.0, -(width + barHeight(width)) * 0.5>;
-    integer result = llLinksetDataWrite(PANEL_KEY, llList2CSV([size, position]));
+    integer result = llLinksetDataWrite(PANEL_KEY, llList2CSV([size]));
     return result == 0 || result == DATA_NOUPDATE;
 }
 
@@ -383,10 +498,11 @@ drawFrame(float width, vector anchor)
 {
     barSize = <BAR_THICKNESS, width, barHeight(width)>;
     frameAnchor = boundedPosition(anchor, width);
-    vector size = <PANEL_THICKNESS, width, width>;
+    vector placement = panelPlacement(width, frameAnchor);
+    vector size = <PANEL_THICKNESS, placement.y, placement.y>;
     if (minimized) size = <PANEL_THICKNESS, 0.01, 0.01>;
     // Keep the bar at the same anchor when the panel changes visibility.
-    vector offset = <0.0, 0.0, -(width + barSize.z) * 0.5>;
+    vector offset = <0.0, 0.0, placement.z>;
     vector barOffset;
     vector rootPosition = frameAnchor;
     vector panelLocalPosition = offset;
@@ -415,6 +531,7 @@ drawFrame(float width, vector anchor)
     // One ordered update per frame, with the panel and both layers of the bar.
     llSetLinkPrimitiveParamsFast(LINK_ROOT, rules);
     displayedPanelOffset = offset;
+    displayedPanelWidth = placement.y;
 }
 
 alignHud()
@@ -439,8 +556,8 @@ alignHud()
     llSetLinkPrimitiveParamsFast(LINK_THIS, barRules);
     if (panel != LINK_ROOT) llSetLinkPrimitiveParamsFast(panel, [PRIM_ROT_LOCAL, ZERO_ROTATION]);
     drawFrame(width, anchor);
+    rememberPanel(width);
     if (llLinksetDataRead(PANEL_FACE_KEY) != "") showPanelWhenReady();
-    else llLinksetDataDelete(PANEL_KEY);
     llLinksetDataDelete(OLD_PANEL_KEY);
     if (backdrop)
         llSetLinkPrimitiveParamsFast(backdrop, [PRIM_TEXTURE, BAR_FACE, TEXTURE_BLANK,
@@ -449,14 +566,13 @@ alignHud()
             PRIM_ALPHA_MODE, BAR_FACE, PRIM_ALPHA_MODE_BLEND, 0,
             PRIM_ROT_LOCAL, ZERO_ROTATION, PRIM_CLICK_ACTION_RULE, CLICK_THROUGH,
             PRIM_FULLBRIGHT, BAR_FACE, TRUE]);
+    readUnread();
+    applyBarColor();
 }
 
 startResize(float width)
 {
-    if (minimized)
-    {
-        if (!rememberPanel(width)) return;
-    }
+    if (!rememberPanel(width)) return;
     animationFromWidth = barSize.y;
     animationFromAnchor = currentBarPosition();
     if (animating) animationFromAnchor = frameAnchor;
@@ -498,7 +614,7 @@ togglePanel()
     animating = FALSE;
     minimized = TRUE;
     showingPanel = FALSE;
-    llSetTimerEvent(0.0);
+    idleTimer();
     drawFrame(width, anchor);
 }
 
@@ -541,6 +657,10 @@ initialize()
     cameraGranted = FALSE;
     widthMeasured = FALSE;
     pressedControl = 0;
+    panelAbove = FALSE;
+    unreadCount = 0;
+    unreadHighlight = FALSE;
+    unreadPulseUntil = 0.0;
     if (isHudPoint(llGetAttached())) llRequestPermissions(llGetOwner(), PERMISSION_TRACK_CAMERA);
     integer parts = findParts();
     if (parts != PARTS_WAITING)
@@ -614,9 +734,8 @@ default
 
     linkset_data(integer action, string name, string value)
     {
-        if (name != BAR_COLOR_KEY && action != LINKSETDATA_RESET) return;
-        if (dragging || settlingDrag) barColorPending = TRUE;
-        else applyBarColor();
+        if (name == UNREAD_KEY || action == LINKSETDATA_RESET) readUnread();
+        if (name == BAR_COLOR_KEY || action == LINKSETDATA_RESET) applyBarColor();
     }
 
     run_time_permissions(integer permissions)
@@ -684,33 +803,33 @@ default
             }
             return;
         }
+        float now = llGetTime();
+        updateUnreadPulse(now);
         if (settlingDrag)
         {
             showArtworkWhenStable();
             return;
         }
-        if (showingPanel && llGetTime() >= showAfter)
+        if (showingPanel && now >= showAfter)
         {
             restorePanelFace();
-            llLinksetDataDelete(PANEL_KEY);
             showingPanel = FALSE;
-            if (!animating) llSetTimerEvent(0.0);
         }
         if (animating)
         {
-            float time = clamp((llGetTime() - animationStart) / RESIZE_SECONDS, 0.0, 1.0);
+            float time = clamp((now - animationStart) / RESIZE_SECONDS, 0.0, 1.0);
             float progress = time * time * (3.0 - 2.0 * time);
             drawFrame(animationFromWidth + (animationToWidth - animationFromWidth) * progress,
                 animationFromAnchor + (animationToAnchor - animationFromAnchor) * progress);
             if (time >= 1.0)
             {
                 animating = FALSE;
-                if (!showingPanel) llSetTimerEvent(0.0);
-                if (!minimized && !showingPanel) llLinksetDataDelete(PANEL_KEY);
+                if (!showingPanel) idleTimer();
             }
             return;
         }
-        if (dragging && llGetTime() - lastTouch >= 2.0) finishDrag();
+        if (dragging && now - lastTouch >= 2.0) finishDrag();
+        else if (!dragging && !showingPanel && unreadPulseUntil <= 0.0) idleTimer();
     }
 }
 

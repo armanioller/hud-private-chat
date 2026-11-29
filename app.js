@@ -1,7 +1,10 @@
-import { copy, languages } from './copy.js?v=10';
-import { authorizeHud, isBrowserTestOwner, memberName, normalizeMember, openFirebase } from './access.js?v=5';
-import { directTransportKey, inviteDirect, respondDirect, watchDirectContacts, watchDirectRoom } from './direct.js?v=9';
+import { copy, languages } from './copy.js?v=13';
+import { authorizeHud, isBrowserTestOwner, memberName, normalizeMember, openFirebase } from './access.js?v=13';
+import { directTransportKey, endDirectConversation, inviteDirect, removeDirectInvite, respondDirect, watchDirectContacts, watchDirectRoom } from './direct.js?v=13';
 import { renderTheme, roomKeyPattern } from './theme.js?v=9';
+import { createHudAlert } from './hud-alert.js?v=13';
+import { createPersonalBackground } from './personal-background.js?v=13';
+import { createSharedMedia, streamMime } from './shared-media.js?v=13';
 
 // Trystero uses this API when joining a room. Firestorm still ships CEF 118.
 if (typeof Promise.withResolvers !== 'function') {
@@ -45,6 +48,10 @@ const reconnect = byId('reconnect');
 const hudRetry = byId('hud-retry');
 const helpOpen = byId('help-open');
 const helpDialog = byId('help-dialog');
+const settingsOpen = byId('settings-open');
+const settingsDialog = byId('settings-dialog');
+const googleTranslation = byId('google-translation');
+const unreadButton = byId('unread-button');
 const browserTestExit = byId('browser-test-exit');
 const roomSwitch = byId('room-switch');
 const groupOpen = byId('group-open');
@@ -93,6 +100,9 @@ let pastedImage;
 let clipboardReadSession;
 let followingLatest = true;
 let lastAutoScrollTop;
+let unreadMessages = 0;
+let unreadInvites = 0;
+const hudAlert = createHudAlert();
 const attachmentViewer = document.createElement('dialog');
 const attachmentViewerImage = document.createElement('img');
 const attachmentViewerClose = document.createElement('button');
@@ -116,15 +126,40 @@ function preference(key, value) {
 
 const readLanguageKey = 'chat-hud.language';
 const writeLanguageKey = 'chat-hud.writing-language';
+const googleTranslationKey = 'chat-hud.group-google';
 const deviceLanguages = (navigator.languages?.length ? navigator.languages : [navigator.language])
   .map((language) => language?.toLowerCase().split('-')[0]);
 readLanguage.value = [preference(readLanguageKey), ...deviceLanguages].find((language) => languages.includes(language)) ?? 'en';
 const savedWritingLanguage = preference(writeLanguageKey);
 writingLanguage.value = languages.includes(savedWritingLanguage) ? savedWritingLanguage : readLanguage.value;
 if (savedWritingLanguage !== writingLanguage.value) preference(writeLanguageKey, writingLanguage.value);
+googleTranslation.checked = preference(googleTranslationKey) === 'yes';
+
+const personalBackground = createPersonalBackground({ t, validateImage: validBackgroundImage });
+const sharedMedia = createSharedMedia({
+  panel: byId('shared-media'), player: byId('shared-player'), status: byId('shared-status'),
+  accept: byId('shared-accept'), decline: byId('shared-decline'), stop: byId('shared-stop'), t,
+});
 
 function t(key) {
   return copy[readLanguage.value]?.[key] ?? copy.en[key] ?? '';
+}
+
+function renderUnread() {
+  unreadButton.hidden = unreadMessages === 0;
+  unreadButton.textContent = t(unreadMessages === 1 ? 'oneUnreadMessage' : 'unreadMessages').replace('{count}', unreadMessages);
+  hudAlert.setUnread(Math.min(999, unreadMessages + unreadInvites));
+}
+
+function markMessagesRead() {
+  if (!unreadMessages) return;
+  unreadMessages = 0;
+  renderUnread();
+}
+
+function notifyMessage() {
+  unreadMessages = Math.min(999, unreadMessages + 1);
+  renderUnread();
 }
 
 function sameRoom(first, second) {
@@ -177,6 +212,8 @@ function renderLanguage() {
   renderPastedImage();
   renderDirect();
   renderPresence();
+  personalBackground.render();
+  sharedMedia.render();
   messages.forEach(renderMessage);
   for (const author of messageList.querySelectorAll('[data-private-author]')) {
     author.setAttribute('aria-label', t('directMessageUser').replace('{name}', author.dataset.privateAuthor));
@@ -234,6 +271,7 @@ async function syncRoom(next) {
   session = undefined;
   renderPresence();
   if (old) {
+    sharedMedia.detach();
     old.attachmentUpload?.abort();
     clearAttachments();
     clearPastedImage();
@@ -256,7 +294,9 @@ async function syncRoom(next) {
   const isPeer = (name) => !joined.peer || normalizeMember(name) === joined.peer;
   channel.onReceive(({ byteLength }) => byteLength <= 4096);
   channel.onMessage((value) => {
-    if (isCurrent(joined) && validMessage(value) && isPeer(value.name)) addMessage(value, false);
+    if (!isCurrent(joined) || !validMessage(value) || !isPeer(value.name)) return;
+    addMessage({ ...value, googleAllowed: !joined.peer && value.googleAllowed === true }, false);
+    notifyMessage();
   });
   attachmentChannel.onReceive(({ byteLength, kind, metadata }) => {
     if (!isCurrent(joined)) return false;
@@ -268,6 +308,7 @@ async function syncRoom(next) {
       || !isPeer(metadata.name)
       || !matchesMedia(bytes, metadata.mime)) return false;
     addAttachment(metadata, bytes, false);
+    notifyMessage();
     return true;
   });
   room.onPeerJoin(() => {
@@ -280,6 +321,7 @@ async function syncRoom(next) {
     joined.networkIssue = true;
     renderPresence();
   });
+  sharedMedia.attach(room, { name: joined.name, isPeer });
   showConversation(next.name);
   renderPresence();
 }
@@ -297,6 +339,7 @@ function stopAccess(status) {
   clearDirectContext();
   queueRoom(undefined);
   clearConversation();
+  hudAlert.disconnect();
   showStatus(status);
 }
 
@@ -307,6 +350,7 @@ function clearConversation() {
   messageList.replaceChildren(emptyMessage);
   emptyMessage.hidden = false;
   messages.length = 0;
+  markMessagesRead();
   followingLatest = true;
   messageInput.value = '';
   sendStatus = '';
@@ -352,6 +396,11 @@ function attachDirectContext(service, name) {
     service, name, self: normalizeMember(name), peer: '', contacts: new Map(), feedback: '', connectionStatus: '',
   };
   directContext = context;
+  void service.get('features/directRemoval').then(() => {
+    if (directContext !== context) return;
+    context.canRemove = true;
+    renderDirect();
+  }).catch(() => {});
   context.stop = watchDirectContacts(service, context.self, (values) => {
     if (directContext !== context) return;
     const peers = new Set(Object.entries(values ?? {})
@@ -361,6 +410,9 @@ function attachDirectContext(service, name) {
       if (peers.has(key)) continue;
       contact.stop?.();
       context.contacts.delete(key);
+      if (context.waitingPeer === key) context.waitingPeer = '';
+      if (context.confirmEnd === key) context.confirmEnd = '';
+      if (context.peer === key) leaveEndedConversation(context);
     }
     for (const key of peers) {
       if (context.contacts.has(key)) continue;
@@ -369,11 +421,12 @@ function attachDirectContext(service, name) {
       const onRoom = (room) => {
         if (directContext !== context || context.contacts.get(key) !== contact) return;
         contact.room = room;
-        if (context.waitingPeer === key && room?.status === 'declined') context.waitingPeer = '';
+        if (context.waitingPeer === key && ['declined', 'removed'].includes(room?.status)) context.waitingPeer = '';
         if (directDialog.open && context.waitingPeer === key && room?.status === 'accepted') {
           chooseConversation(context, key);
         } else if (context.peer === key) {
-          updateConversation(context);
+          if (room?.status === 'removed') leaveEndedConversation(context);
+          else updateConversation(context);
         }
         renderDirect();
       };
@@ -452,6 +505,13 @@ function chooseConversation(context, peer = '') {
   renderDirect();
 }
 
+function leaveEndedConversation(context) {
+  context.peer = '';
+  context.feedback = 'directEnded';
+  clearConversation();
+  updateConversation(context);
+}
+
 function renderDirect() {
   const context = directContext;
   const peer = context?.peer;
@@ -463,9 +523,11 @@ function renderDirect() {
   roomSwitch.classList.toggle('is-private', Boolean(peer));
   groupOpen.disabled = !groupEnabled;
   groupOpen.setAttribute('aria-pressed', String(groupEnabled && !peer));
-  const known = context ? [...context.contacts.entries()].filter(([, contact]) => contact.room) : [];
+  const known = context ? [...context.contacts.entries()].filter(([, { room }]) => room && room.status !== 'removed') : [];
   const pending = known.filter(([, contact]) => contact.room.status === 'pending' && contact.room.from !== context.self).length;
   directOpen.dataset.count = pending ? String(pending) : '';
+  unreadInvites = pending;
+  renderUnread();
   directStatus.textContent = t(context?.feedback || (known.length ? '' : 'directNoContacts'));
   directForm.querySelector('button[type="submit"]').disabled = Boolean(context?.submitting);
   if (!directDialog.open) return;
@@ -491,13 +553,22 @@ function directContactItem(context, peer, room) {
     actions.append(action);
   };
   if (room.status === 'accepted') {
-    button('directOpen', () => chooseConversation(context, peer));
+    if (context.confirmEnd === peer) {
+      status.textContent = t('directEndHint');
+      button('directEndConfirm', () => { void endConversation(context, peer, room); });
+      button('directEndCancel', () => { context.confirmEnd = ''; renderDirect(); });
+    } else {
+      button('directOpen', () => chooseConversation(context, peer));
+      if (context.canRemove) button('directEnd', () => { context.confirmEnd = peer; renderDirect(); });
+    }
   } else if (room.status === 'pending' && room.from !== context.self) {
     status.textContent = t('directIncoming');
     button('directAccept', () => { void answerDirect(context, peer, room, 'accepted'); });
     button('directDecline', () => { void answerDirect(context, peer, room, 'declined'); });
   } else {
-    status.textContent = t(room.status === 'declined' ? 'directDeclined' : 'directPending');
+    const declined = room.status === 'declined';
+    status.textContent = t(declined ? 'directDeclined' : 'directPending');
+    if (context.canRemove) button(declined ? 'directRemoveInvite' : 'directCancelInvite', () => { void removeInvite(context, peer, room); });
   }
   li.append(name, status, actions);
   return li;
@@ -507,6 +578,7 @@ function openDirectDialog(name = '') {
   if (!directContext?.directEpoch) return;
   directContext.feedback = '';
   directContext.waitingPeer = '';
+  directContext.confirmEnd = '';
   if (name) directMember.value = name;
   if (!directDialog.open) directDialog.showModal();
   renderDirect();
@@ -538,6 +610,25 @@ async function answerDirect(context, peer, original, status) {
     if (!contact) return;
     contact.room = next;
     if (status === 'accepted') chooseConversation(context, peer);
+  });
+}
+
+async function removeInvite(context, peer, room) {
+  await runDirectAction(context, async () => {
+    await removeDirectInvite(context.service, context.self, peer, room);
+    if (directContext !== context) return;
+    context.feedback = room.status === 'pending' ? 'directInviteCancelled' : 'directInviteRemoved';
+    if (directDialog.open) directMember.focus();
+  });
+}
+
+async function endConversation(context, peer, room) {
+  await runDirectAction(context, async () => {
+    context.confirmEnd = '';
+    await endDirectConversation(context.service, context.self, peer, room);
+    if (directContext !== context) return;
+    context.feedback = 'directEnded';
+    if (directDialog.open) directMember.focus();
   });
 }
 
@@ -649,6 +740,7 @@ async function connectHud() {
     const authorized = await authorization;
     if (attempt !== accessAttempt) return;
     const { service, identity } = authorized;
+    hudAlert.connect(service, identity.grant);
     unsubscribe?.();
     clearTimeout(expiryTimer);
     expiryTimer = setTimeout(() => stopAccess('accessExpired'), identity.expiresAt - Date.now());
@@ -717,6 +809,12 @@ function matchesMedia(bytes, mime) {
     case 'audio/mp4': return hasSignature(bytes, 4, 'ftyp');
     default: return false;
   }
+}
+
+async function validBackgroundImage(file) {
+  const mime = mediaTypes.get(filenameExtension(file.name));
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) return false;
+  return matchesMedia(new Uint8Array(await file.slice(0, 16).arrayBuffer()), mime);
 }
 
 async function sendAttachment(file) {
@@ -841,6 +939,7 @@ async function sendMessage(event) {
   const text = messageInput.value.trim();
   if (!isCurrent(active) || sendButton.disabled || !text) return;
   const value = { name: active.name, text, language: writingLanguage.value };
+  if (!active.peer && googleTranslation.checked) value.googleAllowed = true;
   sendStatus = '';
   byId('send-status').textContent = '';
   active.sending = true;
@@ -1104,12 +1203,13 @@ function renderMessage(message) {
 async function translateMessage(message, target, pending) {
   try {
     if (!translator) {
-      translator = import('./translation.js?v=11').then(({ createTranslator }) => createTranslator());
+      translator = import('./translation.js?v=13').then(({ createTranslator }) => createTranslator());
       translator.catch(() => { translator = undefined; });
     }
     const engine = await translator;
     if (!message.element.isConnected) return;
-    pending.text = await engine.translate(message.text, message.language, target);
+    const useGoogle = message.googleAllowed === true && googleTranslation.checked;
+    pending.text = await engine.translate(message.text, message.language, target, useGoogle);
     pending.state = 'ready';
   } catch {
     pending.state = 'failed';
@@ -1136,6 +1236,17 @@ readLanguage.addEventListener('change', () => {
   scrollToLatest();
 });
 writingLanguage.addEventListener('change', () => { preference(writeLanguageKey, writingLanguage.value); });
+googleTranslation.addEventListener('change', () => { preference(googleTranslationKey, googleTranslation.checked ? 'yes' : 'no'); });
+unreadButton.addEventListener('click', () => {
+  followingLatest = true;
+  scrollToLatest();
+  markMessagesRead();
+});
+conversation.addEventListener('pointerdown', markMessagesRead);
+messageInput.addEventListener('focus', markMessagesRead);
+settingsOpen.addEventListener('click', () => settingsDialog.showModal());
+byId('settings-close').addEventListener('click', () => settingsDialog.close());
+settingsDialog.addEventListener('close', () => settingsOpen.focus());
 byId('compose').addEventListener('submit', sendMessage);
 attachmentButton.addEventListener('click', () => {
   if (!isCurrent(session)) return;
@@ -1148,7 +1259,9 @@ attachmentInput.addEventListener('change', () => {
   pickerSession = undefined;
   attachmentInput.value = '';
   if (target && !isCurrent(target)) return;
-  void sendAttachment(file);
+  if (!file) return;
+  if (streamMime(file.name)) void sharedMedia.offer(file);
+  else void sendAttachment(file);
 });
 attachmentInput.addEventListener('cancel', () => { pickerSession = undefined; });
 document.addEventListener('paste', handlePastedImage);

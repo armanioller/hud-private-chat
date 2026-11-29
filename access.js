@@ -73,5 +73,5 @@ export async function authorizeHud(service, code) {
   if (typeof session?.memberKey !== 'string' || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
     throw new Error('Access expired');
   }
-  return { name: memberName(session.memberKey), expiresAt };
+  return { name: memberName(session.memberKey), expiresAt, grant: session.grant };
 }

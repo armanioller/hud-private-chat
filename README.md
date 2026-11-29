@@ -1,6 +1,6 @@
 # Chat HUD para Second Life
 
-A mesma página abre a conversa de quem veste a HUD. O script identifica o nome de usuário do avatar. O acesso é liberado quando esse nome consta na lista do administrador. Cada participante escolhe português, inglês ou espanhol para ler. O chat envia mensagens por WebRTC, e o Bergamot traduz no navegador embutido.
+A mesma página abre a conversa de quem veste a HUD. O script identifica o nome de usuário do avatar. O acesso é liberado quando esse nome consta na lista do administrador. Cada participante escolhe português, inglês ou espanhol para ler. O chat envia mensagens por WebRTC, e o Bergamot traduz no navegador embutido. No Grupo, quem permite o Google Tradutor também pode autorizar a tradução das próprias mensagens pelo Google para quem ativar a mesma preferência. Se a solicitação falhar, o tradutor do viewer entra em ação.
 
 ## Administração
 
@@ -26,12 +26,14 @@ Se a mídia ainda não foi criada, o toque do dono no painel também tenta abrir
 
 ### Barra de controle
 
-1. Use a barrinha existente como raiz, com a face 4 voltada para você. Se ainda estiver montando a HUD, reze uma caixa fina acima do painel e deixe a espessura no eixo X.
-2. Crie um cubo chamado `Fundo HUD` e escolha a cor dele. Selecione o cubo e a HUD existente, clicando na barrinha por último, e use **Ctrl+L**. O script ajusta o tamanho do fundo e coloca-o atrás da barrinha.
-3. Aplique `hud-bar.png` à face 4 da barrinha com uma repetição por eixo, rotação zero e deslocamento zero. Use **Mistura alfa** para que a cor do prim `Fundo HUD` apareça pelas áreas transparentes. A opção **Local** do Firestorm permite testar a textura no próprio computador.
-4. Coloque `hud.drag.lsl` na barrinha e `hud.private.lsl` no painel. Vista o conjunto pelo **Canto superior direito**. A HUD mede a largura da janela pelo primeiro toque ao estar anexada a um canto. Se a largura não estiver disponível, usa uma largura conservadora.
+1. Coloque `hud.drag.lsl` na barrinha e `hud.private.lsl` no painel de mídia. O painel ou a barrinha podem ser o prim raiz.
+2. Ligue o cubo de fundo ao conjunto como filho. O script identifica o painel pela mídia na face 4 e usa o cubo restante como fundo. Se a mídia ainda não estiver configurada, pode nomear somente o cubo de fundo como `Fundo HUD` para identificá-lo.
+3. O script aplica a textura de `BAR_TEXTURE` à face 4 da barrinha e ativa **Mistura alfa**. A cor do cubo de fundo vem de `BACKDROP_COLOR`, no começo do script. O arquivo `hud-bar.png` contém a arte da barrinha.
+4. Vista o conjunto como HUD. Ao iniciar, o script coloca a face 4 na frente, posiciona o painel ao lado vertical da barrinha que tem espaço e põe o fundo atrás dela. Feche a janela de edição para testar os botões. A HUD lê a proporção da janela informada pelo viewer. Nos cantos, ela também confere a largura pelo toque na barrinha.
 
-Os pontinhos movem a HUD. **−** e **+** ajustam o tamanho dentro dos limites. As setas recolhem o chat atrás da barrinha e reabrem o painel com a mesma animação invertida.
+No editor da barrinha, use **File → Load from file...** para carregar `hud.drag.lsl` inteiro. A última linha do arquivo é `// FIM DO SCRIPT HUD.DRAG.LSL`. O Firestorm mantém o resultado da compilação anterior no rodapé ao carregar o arquivo. Clique em **Save** e aguarde o novo resultado. Se o painel avisar sobre acesso expirado, destaque e vista de novo para renovar a autorização.
+
+Os pontinhos movem a HUD e deixam o fundo da barrinha semitransparente durante o arraste. Ao soltar, o fundo recupera a opacidade e os ícones reaparecem no lugar. O painel abre acima da barra quando falta espaço embaixo. Se os dois lados forem pequenos, ele se ajusta temporariamente ao lado com mais espaço. **−** e **+** redimensionam o conjunto em uma transição. As setas mostram e ocultam o painel. Quando a conversa conectada recebe mensagens ou há convites pendentes, a barra pulsa e depois mantém uma cor de aviso.
 
 O site usa o identificador do viewer e uma credencial gerada pelo script. Quem abre a URL diretamente pelo navegador comum vê uma instrução para vestir a HUD. A conversa é ao vivo, e cada página mantém apenas as mensagens recentes da própria sessão.
 

@@ -30,10 +30,14 @@ export function watchDirectRoom(service, selfKey, otherKey, onValue, onError) {
   return service.watch(directPaths(selfKey, otherKey).room, onValue, onError);
 }
 
+function hasActiveInvite(room) {
+  return room?.status === 'pending' || room?.status === 'accepted';
+}
+
 export async function inviteDirect(service, self, other) {
   const { selfKey, room, ownContact, otherContact } = directPaths(self, other);
   const current = await service.get(room);
-  if (current && current.status !== 'declined') return current;
+  if (hasActiveInvite(current)) return current;
 
   const invite = { key: newRoomKey(), from: selfKey, status: 'pending' };
   try {
@@ -42,7 +46,7 @@ export async function inviteDirect(service, self, other) {
   } catch (error) {
     // Both avatars can open the same conversation at once. Reuse the winning invitation.
     const winner = await service.get(room);
-    if (winner && winner.status !== 'declined') return winner;
+    if (hasActiveInvite(winner)) return winner;
     throw error;
   }
 }
@@ -55,6 +59,27 @@ export async function respondDirect(service, self, other, room, status) {
   const response = { key: room.key, from: room.from, status };
   await service.set(paths.room, response);
   return response;
+}
+
+export async function removeDirectInvite(service, self, other, invite) {
+  const paths = directPaths(self, other);
+  if (invite?.status !== 'declined' && !(invite?.status === 'pending' && invite.from === paths.selfKey)) {
+    throw new Error('This invitation cannot be removed');
+  }
+  await closeDirectRoom(service, paths, invite);
+}
+
+export async function endDirectConversation(service, self, other, conversation) {
+  if (conversation?.status !== 'accepted') throw new Error('This conversation cannot be ended');
+  await closeDirectRoom(service, directPaths(self, other), conversation);
+}
+
+async function closeDirectRoom(service, { room, ownContact, otherContact }, current) {
+  await service.update({
+    [room]: { key: current.key, from: current.from, status: 'removed', removedFrom: current.status },
+    [ownContact]: null,
+    [otherContact]: null,
+  });
 }
 
 export async function directTransportKey(groupKey, privateKey) {

@@ -84,9 +84,9 @@ button:disabled { opacity: .56; cursor: default; }
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: var(--background-image, none) center / cover no-repeat;
+  background: var(--personal-background, var(--background-image, none)) center / cover no-repeat;
   /* At full opacity the image covers the base color with no tint. */
-  opacity: var(--background-opacity, 0);
+  opacity: var(--personal-background-opacity, var(--background-opacity, 0));
   pointer-events: none;
   content: '';
 }
@@ -122,6 +122,18 @@ button:disabled { opacity: .56; cursor: default; }
 .notice:not(:empty) { margin-top: 4px; }
 
 .chat { min-height: 0; flex: 1; display: flex; flex-direction: column; }
+.shared-media {
+  flex: 0 0 auto;
+  padding: var(--chat-padding);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  font-size: .8125rem;
+}
+.shared-media video { display: block; width: 100%; max-height: min(34vh, 260px); background: #000; }
+.shared-media video[data-kind='audio'] { height: 38px; background: transparent; }
+.shared-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.shared-actions button { min-height: 26px; padding: 3px 6px; }
+.shared-actions:has(button:not([hidden])) { margin-top: 4px; }
 .conversation {
   flex: 1;
   min-height: 0;
@@ -218,7 +230,15 @@ button:disabled { opacity: .56; cursor: default; }
 .direct-contacts li button { margin-inline-end: 4px; padding: 3px 6px; font-size: .8rem; }
 .direct-contact-status { display: block; color: var(--muted); font-size: .8rem; }
 .direct-contact-actions:not(:empty) { margin-top: 4px; }
+.settings-dialog h3 { margin: 0 0 4px; font-size: .875rem; }
+.settings-dialog form label, .settings-hint { font-size: .8rem; color: var(--muted); }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.settings-dialog button:not(.help-button), .settings-dialog input:not([type='checkbox']) { min-height: 30px; }
+.settings-check { display: flex; gap: 6px; align-items: center; margin-top: 8px; font-size: .875rem; }
+.settings-check input { flex: 0 0 auto; width: 15px; min-height: 15px; accent-color: var(--accent); }
 .composer-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: calc(var(--chat-gap) + 1px); }
+.composer-tools { display: flex; align-items: center; gap: var(--chat-gap); }
+.unread-button { min-height: 21px; padding: 1px 4px; font-size: .75rem; color: var(--on-accent); background: var(--accent); }
 .language-control { min-width: 0; display: flex; align-items: center; gap: 4px; color: var(--ink); font-size: .875rem; }
 .language-control span { flex: 0 0 auto; }
 .language-control select { flex: 1 1 auto; min-width: 0; min-height: calc(var(--chat-control) - 4px); }

@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <title>Chat HUD · Second Life</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=9">
-<script type="module" src="./app.js?v=11"></script>
+<link rel="stylesheet" href="./style.css?v=13">
+<script type="module" src="./app.js?v=13"></script>
 
 <main class="hud">
   <section id="welcome" class="welcome" aria-labelledby="welcome-title" data-loading="true">
@@ -23,6 +23,15 @@
 
   <section id="chat" class="chat" aria-labelledby="room-title" hidden>
     <h1 id="room-title" class="visually-hidden" data-room-title>Chat HUD</h1>
+    <section id="shared-media" class="shared-media" hidden>
+      <p id="shared-status" role="status"></p>
+      <video id="shared-player" controls playsinline hidden></video>
+      <div class="shared-actions">
+        <button id="shared-accept" class="primary" type="button" hidden>Accept stream</button>
+        <button id="shared-decline" type="button" hidden>Decline</button>
+        <button id="shared-stop" type="button" hidden>Stop</button>
+      </div>
+    </section>
     <div id="conversation" class="conversation" role="log" aria-labelledby="room-title" tabindex="0">
       <p class="empty" id="empty" data-text="empty">Messages will appear here.</p>
     </div>
@@ -46,7 +55,10 @@
           <option value="es" lang="es">Español</option>
         </select>
       </label>
-      <button id="help-open" class="help-button help-open" type="button" aria-haspopup="dialog" aria-controls="help-dialog" data-label="helpOpen" aria-label="Open help">?</button>
+      <div class="composer-tools">
+        <button id="settings-open" class="help-button" type="button" aria-haspopup="dialog" aria-controls="settings-dialog" data-label="settingsOpen" aria-label="Chat settings">⚙</button>
+        <button id="help-open" class="help-button help-open" type="button" aria-haspopup="dialog" aria-controls="help-dialog" data-label="helpOpen" aria-label="Open help">?</button>
+      </div>
     </div>
     <div class="composer-online">
       <nav id="room-switch" class="room-switch" data-label="roomSwitch" aria-label="Conversation" hidden>
@@ -56,6 +68,7 @@
       </nav>
       <div class="composer-presence">
         <p id="presence" role="status"></p>
+        <button id="unread-button" class="unread-button" type="button" hidden></button>
         <p id="avatar-name" class="avatar-name"></p>
         <button id="browser-test-exit" class="browser-test-exit text-button" type="button" data-text="browserTestExit" hidden>Sign out</button>
       </div>
@@ -66,7 +79,7 @@
         <button id="attachment-preview-remove" class="text-button" type="button" data-label="removeAttachmentPreview" aria-label="Remove attachment">×</button>
       </div>
       <div class="composer-row">
-        <button id="attach" class="attach-button" type="button" data-label="attachLabel" aria-label="Attach an image or audio file" disabled>
+        <button id="attach" class="attach-button" type="button" data-label="attachLabel" aria-label="Share an image, audio or video" disabled>
           <span class="paperclip-icon" aria-hidden="true"></span>
         </button>
         <button id="paste-image" class="attach-button" type="button" data-label="pasteImage" aria-label="Paste image" hidden>
@@ -75,7 +88,7 @@
         <input id="message" name="message" maxlength="500" type="text" autocomplete="off" required placeholder="Type your message" data-placeholder="messagePlaceholder" data-label="messagePlaceholder" aria-label="Type your message">
         <button id="send" class="primary" type="submit" data-text="send" disabled>Send</button>
       </div>
-      <input id="attachment" type="file" accept="image/jpeg,image/png,image/webp,image/gif,audio/mpeg,audio/ogg,audio/wav,audio/mp4,.mp3,.ogg,.wav,.m4a" hidden>
+      <input id="attachment" type="file" accept="image/jpeg,image/png,image/webp,image/gif,audio/mpeg,audio/ogg,audio/wav,audio/mp4,video/mp4,video/webm,.mp3,.ogg,.oga,.opus,.wav,.m4a,.mp4,.webm" hidden>
       <p id="attachment-status" class="notice" role="status"></p>
       <p id="send-status" class="notice" role="status"></p>
     </div>
@@ -95,6 +108,31 @@
     </form>
     <p id="direct-status" class="notice" role="status"></p>
     <ul id="direct-contacts" class="direct-contacts"></ul>
+  </dialog>
+
+  <dialog id="settings-dialog" class="direct-dialog settings-dialog" aria-labelledby="settings-title">
+    <header class="direct-header">
+      <h2 id="settings-title" data-text="settingsOpen">Chat settings</h2>
+      <button id="settings-close" class="help-button" type="button" data-label="settingsClose" aria-label="Close chat settings">×</button>
+    </header>
+    <section aria-labelledby="personal-background-title">
+      <h3 id="personal-background-title" data-text="backgroundTitle">My chat background</h3>
+      <form id="personal-background-form">
+        <label for="personal-background-url" data-text="backgroundLink">HTTPS image link</label>
+        <div class="direct-form-row">
+          <input id="personal-background-url" type="url" maxlength="2048" placeholder="https://…" required>
+          <button id="personal-background-apply" type="submit" data-text="backgroundApply">Apply</button>
+        </div>
+      </form>
+      <div class="settings-actions">
+        <button id="personal-background-pick" type="button" data-text="backgroundPick">Choose from PC</button>
+        <button id="personal-background-reset" type="button" data-text="backgroundReset">Use theme background</button>
+        <input id="personal-background-file" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden>
+      </div>
+      <p id="personal-background-status" class="notice" role="status"></p>
+    </section>
+    <label class="settings-check"><input id="google-translation" type="checkbox"><span data-text="googleTranslation">Allow Google translation in Group</span></label>
+    <p class="settings-hint" data-text="googleTranslationHint">When both people allow it, the HUD sends the message to Google for translation and uses the local translator if Google is unavailable.</p>
   </dialog>
 
   <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
@@ -120,8 +158,8 @@
         <p data-text="helpWriteBody">Under Write in, choose the language you will type in. When someone else is in the chat, type your message and press Enter or select Send.</p>
       </section>
       <section>
-        <h3 data-text="helpAttachmentTitle">Share an image or audio file</h3>
-        <p data-text="helpAttachmentBody">Use the paperclip to share images up to 5 MB or audio up to 20 MB. To paste a screenshot, press Ctrl+V or ⌘V and select Send image.</p>
+        <h3 data-text="helpAttachmentTitle">Share an image, audio or video</h3>
+        <p data-text="helpAttachmentBody">Use the paperclip to send images up to 5 MB or offer an audio or video stream. To paste a screenshot, press Ctrl+V or ⌘V and select Send image.</p>
       </section>
       <section>
         <h3 data-text="helpControlsTitle">Adjust the HUD on your screen</h3>

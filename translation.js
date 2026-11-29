@@ -8,6 +8,21 @@ const options = {
   downloadTimeout: 45_000,
 };
 const translationTimeout = 60_000;
+const googleTimeout = 2500;
+const googleCooldown = 30_000;
+
+async function translateWithGoogle(text, from, to) {
+  const url = new URL('https://translate.googleapis.com/translate_a/single');
+  url.search = new URLSearchParams({ client: 'gtx', sl: from, tl: to, dt: 't', q: text });
+  const response = await fetch(url, {
+    credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(googleTimeout),
+  });
+  if (!response.ok) throw new Error('Online translation unavailable');
+  const [segments] = await response.json();
+  const translated = segments.map(([part]) => typeof part === 'string' ? part : '').join('');
+  if (!translated.trim()) throw new Error('Online translation returned no text');
+  return translated;
+}
 
 class RecoverableBacking extends TranslatorBacking {
   async loadModelRegistery() {
@@ -66,6 +81,7 @@ class RecoverableBacking extends TranslatorBacking {
 
 export function createTranslator() {
   let current;
+  let skipGoogleUntil = 0;
 
   function createEngine() {
     const controller = new AbortController();
@@ -83,7 +99,14 @@ export function createTranslator() {
   }
 
   return {
-    async translate(text, from, to) {
+    async translate(text, from, to, useGoogle = false) {
+      if (useGoogle && Date.now() >= skipGoogleUntil) {
+        try {
+          return await translateWithGoogle(text, from, to);
+        } catch {
+          skipGoogleUntil = Date.now() + googleCooldown;
+        }
+      }
       for (let attempt = 0; attempt < 2; attempt++) {
         const { engine, signal, stop } = current ??= createEngine();
         let onAbort;
